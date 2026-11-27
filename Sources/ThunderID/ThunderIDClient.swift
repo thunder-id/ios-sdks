@@ -27,6 +27,9 @@ public final class ThunderIDClient {
     /// The embedded sign-in flows started bounded to an organization unit. When one completes, its session
     /// replaces the stored one rather than merging into it.
     var boundedFlowIds: Set<String> = []
+    /// The signed-in user each re-sign-in flow in progress must sign in again, by execution ID, so the step
+    /// that completes the flow is checked whatever config it is sent with.
+    var reauthenticationSubjects: [String: String] = [:]
     /// Waits between polls of the token endpoint. A test seam: tests replace it so polling does not sleep.
     var pollSleep: (TimeInterval) async throws -> Void = { seconds in
         try await Task.sleep(nanoseconds: UInt64(max(seconds, 0) * 1_000_000_000))
@@ -115,6 +118,10 @@ public final class ThunderIDClient {
         try refuseInBackendMode("Embedded sign-in")
         _isLoading = true
         defer { _isLoading = false }
+        // Read before any request, so the flow is checked against the user signed in when it started.
+        let signedInSubject = request.reauthentication && request.flowType == .authentication
+            ? try requireSignedInSubject()
+            : nil
         let response: EmbeddedFlowResponse
         if let flowId = payload.flowId {
             response = try await flowClient!.submit(
@@ -125,18 +132,27 @@ public final class ThunderIDClient {
             )
         } else {
             // A unit-bounded sign-in names its unit only on the request that starts an AUTHENTICATION flow.
-            let ouId = request.flowType == .authentication ? request.organizationUnitId : nil
+            let isAuthentication = request.flowType == .authentication
+            let ouId = isAuthentication ? request.organizationUnitId : nil
+            let isReauthentication = isAuthentication && request.reauthentication
             response = try await flowClient!.initiate(
                 applicationId: request.applicationId,
                 flowType: request.flowType,
                 attestationToken: try await attestationToken(),
                 organizationUnitId: ouId,
-                sessionData: flowSessions
+                // The kept handles let the server read when the user last signed in.
+                sessionData: isReauthentication ? (tokenStore?.flowSessions() ?? []) : flowSessions,
+                maxAge: isReauthentication ? max(request.maxAge ?? 0, 0) : nil
             )
             if ouId != nil, let flowId = response.flowId { boundedFlowIds.insert(flowId) }
         }
+        let reauthenticated = try trackReauthentication(
+            submittedFlowId: payload.flowId,
+            startSubject: signedInSubject,
+            response: response
+        )
         try keepFlowSessions(from: response)
-        try establishSessionIfNeeded(from: response)
+        try establishSessionIfNeeded(from: response, reauthenticated: reauthenticated)
         return response
     }
 
@@ -179,28 +195,6 @@ public final class ThunderIDClient {
         }
         pendingOrganizationUnitId = ouId
         return url
-    }
-
-    /// The authorization request's parameters, with a fresh PKCE challenge.
-    func authorizationParameters(
-        clientId: String,
-        options: SignInOptions?,
-        config cfg: ThunderIDConfig
-    ) -> [URLQueryItem] {
-        let (_, challenge) = pkceManager.generate()
-        var params: [URLQueryItem] = [
-            .init(name: "response_type", value: "code"),
-            .init(name: "client_id", value: clientId),
-            .init(name: "redirect_uri", value: cfg.afterSignInUrl ?? ""),
-            .init(name: "scope", value: cfg.scopes.joined(separator: " ")),
-            .init(name: "code_challenge", value: challenge),
-            .init(name: "code_challenge_method", value: "S256")
-        ]
-        if let prompt = options?.prompt { params.append(.init(name: "prompt", value: prompt)) }
-        if let hint = options?.loginHint { params.append(.init(name: "login_hint", value: hint)) }
-        if let fidp = options?.fidp { params.append(.init(name: "fidp", value: fidp)) }
-        for (key, val) in cfg.signInOptions { params.append(.init(name: key, value: "\(val)")) }
-        return params
     }
 
     /// Exchanges the authorization code received from the redirect callback for tokens.
@@ -257,6 +251,7 @@ public final class ThunderIDClient {
             }
         }
         tokenStore?.clear()
+        reauthenticationSubjects.removeAll()
         currentUser = nil
         return config?.afterSignOutUrl ?? "/"
     }
@@ -297,8 +292,13 @@ public final class ThunderIDClient {
                 attestationToken: try await attestationToken()
             )
         }
+        let reauthenticated = try trackReauthentication(
+            submittedFlowId: payload?.flowId,
+            startSubject: nil,
+            response: response
+        )
         try keepFlowSessions(from: response)
-        try establishSessionIfNeeded(from: response)
+        try establishSessionIfNeeded(from: response, reauthenticated: reauthenticated)
         return response
     }
 
@@ -344,6 +344,7 @@ public final class ThunderIDClient {
 
     public func clearSession(sessionId: String? = nil) {
         tokenStore?.clear()
+        reauthenticationSubjects.removeAll()
         currentUser = nil
     }
 
@@ -414,7 +415,9 @@ public final class ThunderIDClient {
         }
     }
 
-    func establishSessionIfNeeded(from response: EmbeddedFlowResponse) throws {
+    /// Stores a completed flow's assertion as the session. A sign-in bounded to a unit, or a re-sign-in
+    /// (`reauthenticated`), replaces the session, so no refresh token or expiry of an earlier one carries over.
+    func establishSessionIfNeeded(from response: EmbeddedFlowResponse, reauthenticated: Bool = false) throws {
         let bounded = response.flowId.map { boundedFlowIds.contains($0) } ?? false
         if bounded, response.flowStatus != .promptOnly, let flowId = response.flowId {
             boundedFlowIds.remove(flowId)
@@ -425,16 +428,53 @@ public final class ThunderIDClient {
             return
         }
         let tokenResponse = TokenResponse(accessToken: assertion, tokenType: "Bearer")
-        // A sign-in bounded to a unit is a new session: nothing of the previous one carries over.
-        if bounded {
+        if bounded || reauthenticated {
             try tokenStore!.replace(tokenResponse)
             currentUser = nil
         } else {
             try tokenStore!.save(tokenResponse)
         }
+        try tokenStore!.markEmbeddedSignIn()
         if let claims = try? decodeJwtToken(assertion) as [String: AnyCodable] {
             currentUser = User(claims: claims)
         }
+    }
+}
+
+extension ThunderIDClient {
+    /// The authorization request's parameters, with a fresh PKCE challenge.
+    func authorizationParameters(
+        clientId: String,
+        options: SignInOptions?,
+        config cfg: ThunderIDConfig
+    ) -> [URLQueryItem] {
+        let (_, challenge) = pkceManager.generate()
+        var params: [URLQueryItem] = [
+            .init(name: "response_type", value: "code"),
+            .init(name: "client_id", value: clientId),
+            .init(name: "redirect_uri", value: cfg.afterSignInUrl ?? ""),
+            .init(name: "scope", value: cfg.scopes.joined(separator: " ")),
+            .init(name: "code_challenge", value: challenge),
+            .init(name: "code_challenge_method", value: "S256")
+        ]
+        let optional: [(String, String?)] = [
+            ("prompt", options?.prompt),
+            ("login_hint", options?.loginHint),
+            ("fidp", options?.fidp),
+            ("max_age", options?.maxAge.map(String.init)),
+            ("id_token_hint", options?.idTokenHint),
+            ("state", options?.state),
+            ("nonce", options?.nonce)
+        ]
+        for (name, value) in optional {
+            if let value { params.append(.init(name: name, value: value)) }
+        }
+        // App parameters never replace one the SDK set, and the call's own win over the configured ones.
+        let extra = cfg.signInOptions.merging(options?.extra ?? [:]) { $1 }
+        for (key, val) in extra.sorted(by: { $0.key < $1.key }) where !params.contains(where: { $0.name == key }) {
+            params.append(.init(name: key, value: "\(val)"))
+        }
+        return params
     }
 }
 
