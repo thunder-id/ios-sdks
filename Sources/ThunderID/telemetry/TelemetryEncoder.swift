@@ -69,6 +69,7 @@ struct TelemetryEncoder {
                 ("event.kind", event.kind.rawValue),
                 ("event.name", event.name),
                 ("organization.id", event.identity.organizationId),
+                ("page.route", event.page),
                 ("url.template", event.route),
                 ("user.id", event.identity.userId),
                 ("os.name", event.system?.name),
@@ -185,24 +186,42 @@ struct TelemetryTemplate {
     ///
     /// - `uuid`: the value when it is a UUID, lower-cased, else nothing;
     /// - `lookup: <table>`: the value's entry in one of the mapping's tables;
-    /// - `date`: an ISO 8601 time as milliseconds since the epoch.
+    /// - `date`: an ISO 8601 time as milliseconds since the epoch;
+    /// - `default: <text>`: the value, or the text when the value reads nothing, as in
+    ///   `{{attributes.page | default: /}}`.
+    ///
+    /// The argument is everything after the first `:`, so it may hold one, as a URL does.
     private func apply(_ filter: String, to value: Any?) -> Any? {
-        let parts = filter.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-        switch parts.first ?? "" {
+        let colon = filter.firstIndex(of: ":")
+        let name = filter[..<(colon ?? filter.endIndex)].trimmingCharacters(in: .whitespaces)
+        let argument = colon.map { filter[filter.index(after: $0)...].trimmingCharacters(in: .whitespaces) }
+        switch name {
         case "uuid":
-            guard let text = value as? String, let regex = Self.uuid,
-                  regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil else {
-                return nil
-            }
-            return text.lowercased()
+            return Self.uuidValue(value)
         case "lookup":
-            guard let text = value as? String, parts.count > 1 else { return nil }
-            return tables[parts[1]]?[text]
+            guard let text = value as? String, let argument else { return nil }
+            return tables[argument]?[text]
         case "date":
-            guard let text = value as? String else { return nil }
-            return TelemetryEvent.milliseconds(text)
+            return (value as? String).flatMap(TelemetryEvent.milliseconds)
+        case "default":
+            return Self.readsNothing(value) ? argument ?? "" : value
         default:
             return value
         }
+    }
+
+    /// The value when it is a UUID, lower-cased, else nothing.
+    private static func uuidValue(_ value: Any?) -> Any? {
+        guard let text = value as? String, let regex = uuid,
+              regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil else {
+            return nil
+        }
+        return text.lowercased()
+    }
+
+    /// Whether a value reads nothing: missing, null or an empty string.
+    private static func readsNothing(_ value: Any?) -> Bool {
+        guard let value, !(value is NSNull) else { return true }
+        return (value as? String)?.isEmpty == true
     }
 }

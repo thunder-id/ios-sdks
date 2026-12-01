@@ -89,9 +89,16 @@ struct TelemetryNames {
 
     /// The singular of a collection's path segment: `applications` is `application`, `policies` is
     /// `policy`, and a word that is not a collection stays as it is.
-    static func singular(_ segment: String) -> String {
-        // A word ending in `-ss` (`access`) or `-us` (`status`) is not a plural.
-        if segment.hasSuffix("ss") || segment.hasSuffix("us") { return segment }
+    ///
+    /// - Parameters:
+    ///   - segment: The path segment.
+    ///   - singularWords: Words that end in `s` but are not plurals, such as `cors`, from configuration, in
+    ///     lower case; a segment matches them in any case and keeps its own spelling.
+    static func singular(_ segment: String, singularWords: Set<String> = []) -> String {
+        // A word ending in `-ss` (`access`) or `-us` (`status`), or one configured as singular, is not a plural.
+        if segment.hasSuffix("ss") || segment.hasSuffix("us") || singularWords.contains(segment.lowercased()) {
+            return segment
+        }
         if segment.hasSuffix("ies") { return String(segment.dropLast(3)) + "y" }
         if segment.hasSuffix("sses") || segment.hasSuffix("xes") { return String(segment.dropLast(2)) }
         if segment.hasSuffix("s") { return String(segment.dropLast()) }
@@ -99,8 +106,8 @@ struct TelemetryNames {
     }
 
     /// Whether a path segment names a collection: a plural word by its English spelling.
-    static func isCollection(_ segment: String) -> Bool {
-        singular(segment) != segment
+    static func isCollection(_ segment: String, singularWords: Set<String> = []) -> Bool {
+        singular(segment, singularWords: singularWords) != segment
     }
 
     /// Whether a route segment is a parameter, such as `:id` or `{id}`.
@@ -114,20 +121,34 @@ struct TelemetryNames {
     /// - `/applications/:id` is `application.detail-view`;
     /// - `/applications/create` and `/applications/:id/status` are `application.create-view` and
     ///   `application.status-view`, and `/applications/:id/settings` is `setting.list-view`;
+    /// - `/applications/types`, a collection right below another with no id between them, is a view of the
+    ///   first: `application.types-view`;
     /// - `/organizations/:org/home` is `organization.home-view`, and `/` is `app.home-view`.
-    static func pageName(_ pattern: String) -> String {
+    ///
+    /// - Parameters:
+    ///   - pattern: The route pattern.
+    ///   - singularWords: Words that end in `s` but are not plurals, from configuration.
+    static func pageName(_ pattern: String, singularWords: Set<String> = []) -> String {
         let segments = pattern.split(separator: "/").map(String.init)
         guard let last = segments.last else { return "app.home-view" }
         let owner = { (before: Int) -> String in
             var idx = before
             while idx >= 0 {
-                if !isParameter(segments[idx]) { return singular(segments[idx]) }
+                if !isParameter(segments[idx]) { return singular(segments[idx], singularWords: singularWords) }
                 idx -= 1
             }
             return "app"
         }
         if isParameter(last) { return "\(owner(segments.count - 2)).detail-view" }
-        if isCollection(last) { return "\(singular(last)).list-view" }
+        if isCollection(last, singularWords: singularWords) {
+            // A collection right below another, with no id between them, belongs to it: `/applications/types`
+            // is the applications' types page, not a list of types of its own.
+            let before = segments.count > 1 ? segments[segments.count - 2] : nil
+            if let before, !isParameter(before), isCollection(before, singularWords: singularWords) {
+                return "\(singular(before, singularWords: singularWords)).\(last)-view"
+            }
+            return "\(singular(last, singularWords: singularWords)).list-view"
+        }
         return "\(owner(segments.count - 2)).\(last)-view"
     }
 }

@@ -65,12 +65,14 @@ actor BackendClient {
         if reload { cachedSession = nil }
         if let cachedSession { return cachedSession }
         if let sessionTask { return try await sessionTask.value }
-        let task = Task { try await loadSession() }
-        sessionTask = task
-        defer {
-            sessionTask = nil
-            loading.settle()
+        // Settled inside the read itself, so every caller waiting on it, not only this one, sees the
+        // loading state settled by the time it has the session.
+        let task = Task { [loading] () async throws -> BackendSession in
+            defer { loading.settle() }
+            return try await loadSession()
         }
+        sessionTask = task
+        defer { sessionTask = nil }
         let session = try await task.value
         cachedSession = session
         return session

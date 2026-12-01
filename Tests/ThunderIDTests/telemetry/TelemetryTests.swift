@@ -166,6 +166,46 @@ final class TelemetryTests: XCTestCase {
         XCTAssertTrue(offSink.bodies.isEmpty)
     }
 
+    func testReadsConfiguredSingularWordsAsOneThingInPageNamesAndApiEvents() async {
+        let url = URL(string: "https://api.example.com/server-config/cors")
+        let (plain, plainSink) = build(config())
+        plain.page("/server-config/cors")
+        plain.api(method: "PUT", url: url, body: nil, outcome: .success)
+        await plain.flush()
+        XCTAssertEqual(plainSink.names.flatMap { $0 }, ["cor.list-view", "cor.update"])
+
+        let (telemetry, sink) = build(config { $0.singularWords = ["CORS"] })
+        telemetry.page("/server-config/cors")
+        telemetry.api(method: "PUT", url: url, body: nil, outcome: .success)
+        await telemetry.flush()
+        XCTAssertEqual(sink.names.flatMap { $0 }, ["server-config.cors-view", "server-config.update"])
+    }
+
+    func testAddsThePageTheUserIsOnToEveryEventAndNoneForAnExcludedPage() async {
+        let (telemetry, sink) = build(config { $0.pages = TelemetryKindConfig(exclude: ["/secret/**"]) })
+        telemetry.auth(.signIn)
+        telemetry.page("/applications/:id")
+        telemetry.api(method: "POST", url: URL(string: "https://api.example.com/groups"), body: nil, outcome: .success)
+        telemetry.link(URL(string: "https://docs.example.com/guides")!)
+        telemetry.auth(.signOut)
+        telemetry.page("/secret/:token")
+        telemetry.track("report.download")
+        await telemetry.flush()
+        let events = sink.batches.flatMap { $0 }
+        let pages = events.map { event -> [String?] in
+            let attributes = event["attributes"] as? [String: Any]
+            return [event["name"] as? String, attributes?["page"] as? String]
+        }
+        XCTAssertEqual(pages, [
+            ["auth.sign-in", nil],
+            ["application.detail-view", "/applications/:id"],
+            ["group.create", "/applications/:id"],
+            ["link.open", "/applications/:id"],
+            ["auth.sign-out", "/applications/:id"],
+            ["report.download", nil]
+        ])
+    }
+
     func testRenamesAnApiEventBeforeThePrefixAndKeepsTheFailedSuffix() async throws {
         let (telemetry, sink) = build(config {
             $0.prefix = "acme"

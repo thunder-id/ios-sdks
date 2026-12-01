@@ -48,6 +48,9 @@ struct TelemetryEvent {
     let timestamp: String
     /// The route pattern of a screen, or the path template of an API call, never the URL itself.
     var route: String?
+    /// The route pattern of the page the user was on, such as `/applications/:id`, on every kind of event;
+    /// unset before the first page view and on a page `pages.exclude` hides.
+    var page: String?
     var identity = TelemetryIdentity()
     var system: TelemetryOS?
     /// Codes about the event: a resource type, an HTTP status, an error code, a link's host.
@@ -59,6 +62,7 @@ struct TelemetryEvent {
     var json: [String: Any] {
         var attributes: [String: Any] = ["data": data]
         if let route { attributes["route"] = route }
+        if let page { attributes["page"] = page }
         if let id = identity.userId { attributes["user"] = ["id": id] }
         if let id = identity.organizationId { attributes["organization"] = ["id": id] }
         if let system { attributes["os"] = ["name": system.name, "version": system.version] }

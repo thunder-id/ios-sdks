@@ -386,6 +386,43 @@ PLIST
 }
 
 # ---------------------------------------------------------------------------------------------
+# Keep the simulator's push daemon off trustd (CI only)
+# ---------------------------------------------------------------------------------------------
+# On a CI runner the simulator's push daemon (apsd) can fall into a reconnect loop against Apple's
+# push service, opening a new TLS connection every few milliseconds. Each one queues a trust
+# evaluation in trustd, and the app's own evaluation waits behind them past the server's 10 second
+# TLS handshake limit: the server logs "TLS handshake error ... i/o timeout" and the request never
+# arrives. Rejecting Apple's network (17.0.0.0/8) for the run makes those connections fail before
+# TLS. It needs root, so it only runs on CI, and the rule is removed when the script exits.
+PF_BLOCKED=false
+PF_TOKEN=""
+unblock_apple_network() {
+    $PF_BLOCKED || return 0
+    sudo -n pfctl -q -f /etc/pf.conf 2>/dev/null || true
+    [ -z "$PF_TOKEN" ] || sudo -n pfctl -q -X "$PF_TOKEN" 2>/dev/null || true
+    PF_BLOCKED=false
+}
+block_apple_network() {
+    [ "${CI:-}" = "true" ] || return 0
+    if ! sudo -n true 2>/dev/null; then
+        echo "WARNING: no passwordless sudo; leaving the simulator's push daemon alone." >&2
+        return 0
+    fi
+    echo "==> Rejecting Apple's network for the run so the simulator's push daemon stays off trustd"
+    if ! { cat /etc/pf.conf; echo 'block return out quick proto { tcp udp } from any to 17.0.0.0/8'; } |
+        sudo -n pfctl -q -f - 2>/dev/null; then
+        echo "WARNING: could not load the packet filter rule." >&2
+        return 0
+    fi
+    PF_BLOCKED=true
+    trap unblock_apple_network EXIT
+    PF_TOKEN=$(sudo -n pfctl -E 2>&1 | sed -n 's/^Token : //p')
+    if ! sudo -n pfctl -s rules 2>/dev/null | grep -q '17.0.0.0/8'; then
+        echo "WARNING: the packet filter rule is not active." >&2
+    fi
+}
+
+# ---------------------------------------------------------------------------------------------
 # Run the flows
 # ---------------------------------------------------------------------------------------------
 run_flows() {
@@ -402,6 +439,28 @@ run_flows() {
     else
         target=("${maestro_args[@]}")
     fi
+
+    # The server's certificate is self-signed. The app accepts it on loopback, but the system still
+    # evaluates its trust on every new connection, and on a CI runner that evaluation can stall past
+    # the server's 10 second TLS handshake limit (the server logs "TLS handshake error ... i/o
+    # timeout" and the request never arrives). Trusting it as a root on the simulator lets the
+    # evaluation finish locally.
+    local server_cert
+    server_cert=$(find "$INSTALL_DIR" -name server.cert -type f 2>/dev/null | head -1)
+    if [ -n "$server_cert" ]; then
+        echo "==> Trusting the server's certificate on the simulator"
+        xcrun simctl keychain "$SIM_UDID" add-root-cert "$server_cert" ||
+            echo "WARNING: could not add the server's certificate as a trusted root." >&2
+    else
+        echo "WARNING: no server.cert under $INSTALL_DIR; the simulator will not trust it." >&2
+    fi
+
+    # The first certificate trust evaluation on a fresh simulator can keep trustd busy for minutes
+    # on a CI runner. Open the sign-in form once, untimed, so no flow starts its clock while trustd
+    # is still busy. A warm-up that fails leaves the suite to report the real error.
+    echo "==> Warming up certificate trust on the simulator"
+    (cd "$SCRIPT_DIR" && maestro --device "$SIM_UDID" test flows/subflows/warm-up-trust.yaml) ||
+        echo "WARNING: the trust warm-up did not reach the sign-in form; running the flows anyway." >&2
 
     echo "==> Running Maestro"
     # The JUnit report is what makes a failed run readable without scraping the console log; it
@@ -423,6 +482,9 @@ if $do_server; then
     echo "  test user      : $E2E_USER"
     echo
 fi
-if $do_build || $do_test; then resolve_simulator; fi
+if $do_build || $do_test; then
+    block_apple_network
+    resolve_simulator
+fi
 $do_build && build_sample
 $do_test && run_flows

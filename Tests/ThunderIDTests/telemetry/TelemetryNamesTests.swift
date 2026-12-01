@@ -20,6 +20,14 @@ final class TelemetryNamesTests: XCTestCase {
         XCTAssertEqual(TelemetryNames.pageName("/home"), "app.home-view")
     }
 
+    func testNamesACollectionRightBelowAnotherAsAViewOfTheFirst() {
+        XCTAssertEqual(TelemetryNames.pageName("/applications/types"), "application.types-view")
+        XCTAssertEqual(TelemetryNames.pageName("/organizations/:org/applications/types"), "application.types-view")
+        // An id between them still makes the lower one a collection of its own.
+        XCTAssertEqual(TelemetryNames.pageName("/projects/:project/applications"), "application.list-view")
+        XCTAssertEqual(TelemetryNames.pageName("/applications/:id/settings"), "setting.list-view")
+    }
+
     func testReadsPluralsByEnglishSpellingWithNoListOfWords() {
         XCTAssertEqual(TelemetryNames.singular("applications"), "application")
         XCTAssertEqual(TelemetryNames.singular("policies"), "policy")
@@ -35,6 +43,18 @@ final class TelemetryNamesTests: XCTestCase {
         XCTAssertFalse(TelemetryNames.isEventName("item.open\n"))
         XCTAssertFalse(TelemetryNames.matches("role.delete\n", "role.delete"))
         XCTAssertEqual(TelemetryNames.templatedPath("/guides\n/start"), "/{id}/{id}")
+    }
+
+    func testKeepsConfiguredSingularWordsAsTheyAre() {
+        let words: Set<String> = ["cors", "sms"]
+        XCTAssertEqual(TelemetryNames.singular("cors"), "cor")
+        XCTAssertEqual(TelemetryNames.singular("cors", singularWords: words), "cors")
+        // A route spelled in another case still matches, and keeps its own spelling.
+        XCTAssertEqual(TelemetryNames.singular("Cors", singularWords: words), "Cors")
+        XCTAssertEqual(TelemetryNames.pageName("/server-config/Cors", singularWords: words), "server-config.Cors-view")
+        XCTAssertFalse(TelemetryNames.isCollection("sms", singularWords: words))
+        XCTAssertEqual(TelemetryNames.pageName("/settings/sms", singularWords: words), "setting.sms-view")
+        XCTAssertEqual(TelemetryNames.pageName("/applications", singularWords: words), "application.list-view")
     }
 
     func testAddsThePrefixToAFullNameOnlyWhenOneIsSet() {

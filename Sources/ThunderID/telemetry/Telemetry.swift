@@ -67,6 +67,8 @@ struct TelemetryPendingEvent {
     let kind: TelemetryEventKind
     let name: String
     let route: String?
+    /// The route pattern of the page the user was on when it happened.
+    let page: String?
     let data: [String: String]
     let date: Date
     /// The identity, when the caller already read it, such as for a sign-out before the session is cleared.
@@ -87,17 +89,25 @@ final class Telemetry {
     let config: TelemetryConfig
     private let names: TelemetryNames
     private let rules: TelemetryApiRules
+    /// The configured singular words, in lower case.
+    private let singularWords: Set<String>
+    private let pageLock = NSLock()
+    /// The route pattern of the page the user is on, added to every event; unset before the first page and on
+    /// a page that `pages.exclude` hides. Guarded by `pageLock`, since events come from any thread.
+    private var currentPage: String?
     private let inbox: AsyncStream<TelemetryCommand>.Continuation
 
     init(config: TelemetryConfig, dependencies: TelemetryDependencies) {
         self.config = config
         names = TelemetryNames(prefix: config.prefix)
+        singularWords = Set(config.singularWords.map { $0.lowercased() })
         rules = TelemetryApiRules(
             bases: dependencies.apiBases + config.apiEvents.apis,
             parentActions: config.apiEvents.parentActions.mapValues(\.byChange),
             kinds: config.apiEvents.kinds,
             addressWords: config.apiEvents.addressWords,
-            actions: config.apiEvents.actions
+            actions: config.apiEvents.actions,
+            singularWords: config.singularWords
         )
         var continuation: AsyncStream<TelemetryCommand>.Continuation!
         let stream = AsyncStream<TelemetryCommand> { continuation = $0 }
@@ -123,8 +133,13 @@ final class Telemetry {
     /// Reports a screen view from its route pattern, such as `/applications/:id`.
     func page(_ pattern: String) {
         let pages = config.pages
-        guard pages.enabled, !TelemetryNames.matchesAny(pattern, pages.exclude) else { return }
-        add(.page, pages.names[pattern] ?? TelemetryNames.pageName(pattern), route: pattern)
+        let excluded = TelemetryNames.matchesAny(pattern, pages.exclude)
+        pageLock.lock()
+        currentPage = excluded ? nil : pattern
+        pageLock.unlock()
+        guard pages.enabled, !excluded else { return }
+        let name = pages.names[pattern] ?? TelemetryNames.pageName(pattern, singularWords: singularWords)
+        add(.page, name, route: pattern)
     }
 
     /// Reports an API call the app made, when the rules name it.
@@ -270,10 +285,16 @@ final class Telemetry {
         data: [String: String] = [:],
         identity: TelemetryIdentity? = nil
     ) {
+        // The page it happened on, read now, before a later navigation; a page view names its own page,
+        // so one on another thread cannot stamp it.
+        pageLock.lock()
+        let page = kind == .page ? route : currentPage
+        pageLock.unlock()
         let event = TelemetryPendingEvent(
             kind: kind,
             name: names.full(name),
             route: route,
+            page: page,
             data: data,
             date: Date(),
             identity: identity
@@ -345,6 +366,7 @@ actor TelemetryPipeline {
             kind: pending.kind,
             timestamp: TelemetryEvent.timestamp(pending.date),
             route: pending.route,
+            page: pending.page,
             identity: identity ?? TelemetryIdentity(),
             system: dependencies.system,
             data: pending.data,
