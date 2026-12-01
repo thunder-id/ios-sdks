@@ -123,6 +123,29 @@ final class ClientTelemetryTests: XCTestCase {
         XCTAssertNil(disabled)
     }
 
+    func testDoesNotStartTheRequestWhenConsentIsWithdrawnWhileTheTokenIsRead() async throws {
+        StubBackend.reply(telemetryPath, "{}")
+        let consent = TelemetryConsentFlag()
+        let withdrawOnRead = TelemetryConsentFlag()
+        var deps = dependencies()
+        deps.session = StubBackend.makeSession()
+        deps.accessToken = {
+            if withdrawOnRead.allowed { consent.allowed = false }
+            return "app-token"
+        }
+        let config = TelemetryConfig(endpoint: "\(base)\(telemetryPath)", format: .json, consent: { consent.allowed })
+        let client = try XCTUnwrap(ClientTelemetry(config: config, dependencies: deps))
+        client.telemetry.track("item.open")
+        await client.telemetry.flush()
+        XCTAssertTrue(StubBackend.requests(to: telemetryPath).isEmpty)
+
+        // The event waited, and goes out once consent is given again.
+        withdrawOnRead.allowed = false
+        consent.allowed = true
+        await client.telemetry.flush()
+        XCTAssertEqual(sentNames, ["item.open"])
+    }
+
     func testAttachesTheRuleTokenToTheRequest() async throws {
         try signIn()
         StubBackend.reply(telemetryPath, "{}")

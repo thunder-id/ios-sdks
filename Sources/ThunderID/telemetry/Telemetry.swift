@@ -38,13 +38,17 @@ struct TelemetryApiOutcome {
     }
 }
 
+/// Thrown by a send that did not start its request, such as when consent was withdrawn while the endpoint's
+/// token was read. Its events wait again, like those of a body not sent yet.
+struct TelemetrySendNotStarted: Error {}
+
 /// What a platform gives the telemetry.
 struct TelemetryDependencies {
     /// The base URLs of the SDK's own API, watched for API events besides `apiEvents.apis`.
     var apiBases: [String]
     /// Reads the current user and organization.
     var identity: () async -> TelemetryIdentity
-    /// Sends one encoded body. A failure is dropped.
+    /// Sends one encoded body. A failure is dropped, except ``TelemetrySendNotStarted``, whose events wait again.
     var send: (Data) async throws -> Void
     /// The operating system events come from.
     var system: TelemetryOS? = .current
@@ -54,6 +58,8 @@ struct TelemetryDependencies {
     var sendTimeout: TimeInterval = 10
     /// Called when a batch's sending ends, even one abandoned after its timeout. Only tests set it.
     var batchEnded: (() -> Void)?
+    /// Called when a flush starts waiting for the batch in flight. Only tests set it.
+    var waitingForBatch: (() -> Void)?
 }
 
 /// An event as it is recorded, before its identity is read.
@@ -365,6 +371,7 @@ actor TelemetryPipeline {
         }
         // One batch at a time: a flush while one is in flight waits for it to end.
         while let sending = inFlight {
+            dependencies.waitingForBatch?()
             await sending.value
             // The batch has ended: clear it here too, since the flush that started it may not have run again
             // yet, and waiting on an ended batch again would never let it.
@@ -399,8 +406,14 @@ actor TelemetryPipeline {
                     // Consent can be withdrawn while an earlier body was being sent, such as in `each` mode:
                     // the events not sent yet wait again, and those already sent are not.
                     guard consent?() ?? true else { return bodies[index...].flatMap(\.events) }
-                    // A failure is dropped: telemetry never affects the app.
-                    try? await send(body.data)
+                    do {
+                        try await send(body.data)
+                    } catch is TelemetrySendNotStarted {
+                        // Its request never started, such as when consent was withdrawn while the token was read.
+                        return bodies[index...].flatMap(\.events)
+                    } catch {
+                        // A failure is dropped: telemetry never affects the app.
+                    }
                 }
                 return []
             }

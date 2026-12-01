@@ -63,10 +63,16 @@ final class ClientTelemetry {
         let tokenRule = Self.tokenRule(config: config, endpoint: url, dependencies: dependencies)
         let identityConfig = config.identity
         let claims = dependencies.claims
+        let consent = config.consent
         let core = TelemetryDependencies(
             apiBases: dependencies.apiBases,
             identity: { Self.identity(await claims(), config: identityConfig) },
-            send: { body in try await Self.send(body, to: url, token: await tokenRule(), session: session) },
+            send: { body in
+                let token = await tokenRule()
+                // Consent can be withdrawn while the app's token is read: the request then does not start.
+                guard consent?() ?? true else { throw TelemetrySendNotStarted() }
+                try await Self.send(body, to: url, token: token, session: session)
+            },
             flushInterval: dependencies.flushInterval
         )
         telemetry = Telemetry(config: config, dependencies: core)

@@ -59,6 +59,11 @@ final class TelemetryApiVectorsTests: XCTestCase {
         return try JSONDecoder().decode(Vectors.self, from: Data(contentsOf: url))
     }
 
+    private enum VectorError: Error {
+        /// A case that reports no event sent bodies all the same.
+        case unexpectedBodies(Int)
+    }
+
     private func apiEvents(_ config: Config) -> TelemetryApiEventsConfig {
         TelemetryApiEventsConfig(
             exclude: config.exclude ?? [],
@@ -73,8 +78,9 @@ final class TelemetryApiVectorsTests: XCTestCase {
         )
     }
 
-    /// Every event a case reports, across every batch sent.
-    private func replay(_ vector: Case, base: String, config: Config) async -> [Expected] {
+    /// Every event a case reports, across every batch sent. A body that is not an event array throws, so it
+    /// fails the vector instead of being skipped.
+    private func replay(_ vector: Case, base: String, config: Config) async throws -> [Expected] {
         let sink = TelemetrySink()
         var telemetryConfig = TelemetryConfig(endpoint: "https://collector.example.com/v1/logs", format: .json)
         telemetryConfig.apiEvents = apiEvents(config)
@@ -94,7 +100,16 @@ final class TelemetryApiVectorsTests: XCTestCase {
             outcome: outcome
         )
         await telemetry.flush()
-        return sink.batches.flatMap { $0 }.map { event in
+        if vector.expect == nil, !sink.bodies.isEmpty {
+            throw VectorError.unexpectedBodies(sink.bodies.count)
+        }
+        let batches = try sink.bodies.map { body in
+            try XCTUnwrap(
+                (try? JSONSerialization.jsonObject(with: body)) as? [[String: Any]],
+                "A body sent is not an event array: \(String(decoding: body, as: UTF8.self))"
+            )
+        }
+        return batches.flatMap { $0 }.map { event in
             let attributes = event["attributes"] as? [String: Any]
             return Expected(
                 name: event["name"] as? String ?? "",
@@ -113,8 +128,16 @@ final class TelemetryApiVectorsTests: XCTestCase {
                 XCTFail("Unknown config \(vector.config)")
                 continue
             }
-            let actual = await replay(vector, base: vectors.apiBase, config: config)
-            // The whole result is compared, so a call that reports its event twice fails too.
+            let actual: [Expected]
+            do {
+                actual = try await replay(vector, base: vectors.apiBase, config: config)
+            } catch {
+                failures += 1
+                XCTFail("[\(vector.config)] \(vector.method) \(vector.path): \(error)")
+                continue
+            }
+            // The whole result is compared, so a call that reports its event twice fails too, and one that
+            // reports none sends no body at all.
             let expected = vector.expect.map { [$0] } ?? []
             if actual != expected {
                 failures += 1

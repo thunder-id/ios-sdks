@@ -457,7 +457,7 @@ final class TelemetryTests: XCTestCase {
         telemetry.track("item.one")
         telemetry.track("item.two")
         // The first send is held, so the flush returns once the batch is abandoned after its timeout.
-        await telemetry.flush()
+        guard await flushReturns(telemetry, releasing: latch) else { return }
         XCTAssertEqual(sink.eachNames, ["item.one"])
         latch.open()
         await fulfillment(of: [ended], timeout: 5)
@@ -598,8 +598,8 @@ final class TelemetryTests: XCTestCase {
         let latch = TelemetryLatch()
         addTeardownBlock { latch.open() }
         let gate = TelemetryGate()
-        let consent = TelemetryConsentFlag()
-        var config = config { $0.consent = { consent.allowed } }
+        let waits = TelemetryCounter()
+        var config = config()
         config.format = .json
         let telemetry = Telemetry(config: config, dependencies: TelemetryDependencies(
             apiBases: [],
@@ -609,15 +609,16 @@ final class TelemetryTests: XCTestCase {
                 await gate.enter(holdingOn: sink.bodies.count == 1 ? latch : nil)
             },
             flushInterval: 0.05,
-            sendTimeout: 30
+            sendTimeout: 30,
+            waitingForBatch: { waits.increment() }
         ))
         // The timer starts the first send, so the second flush reaches the pipeline while it is held.
         telemetry.track("item.one")
         try await waitUntil { sink.bodies.count == 1 }
-        let reads = consent.reads
         telemetry.track("item.two")
         let second = Task { await telemetry.flush() }
-        try await waitUntil { consent.reads > reads }
+        // The second flush waits for the batch in flight; without that wait this never happens.
+        try await waitUntil { waits.value > 0 }
         XCTAssertEqual(sink.bodies.count, 1)
         latch.open()
         await second.value
@@ -642,17 +643,28 @@ final class TelemetryTests: XCTestCase {
             sendTimeout: 0.2
         ))
         telemetry.track("item.one")
-        let returned = expectation(description: "The flush returned while its send was held")
-        Task {
-            await telemetry.flush()
-            returned.fulfill()
-        }
-        await fulfillment(of: [returned], timeout: 5)
+        guard await flushReturns(telemetry, releasing: latch) else { return }
         XCTAssertEqual(sink.names, [["item.one"]])
         // The next batch goes after the abandoned one, though its send is still held.
         telemetry.track("item.two")
         await telemetry.flush()
         XCTAssertEqual(sink.names, [["item.one"], ["item.two"]])
+    }
+
+    /// Flushes and waits a bounded time for the flush to return while a send is held. When it does not
+    /// return, the test fails and the latch is opened, so the test ends instead of waiting for good.
+    private func flushReturns(_ telemetry: Telemetry, releasing latch: TelemetryLatch) async -> Bool {
+        let returned = XCTestExpectation(description: "The flush returned while its send was held")
+        Task {
+            await telemetry.flush()
+            returned.fulfill()
+        }
+        guard await XCTWaiter().fulfillment(of: [returned], timeout: 5) == .completed else {
+            XCTFail("The flush did not return while its send was held")
+            latch.open()
+            return false
+        }
+        return true
     }
 
     func testWritesTheEventShape() async throws {
@@ -721,6 +733,24 @@ final class TelemetryConsentFlag: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return _reads
+    }
+}
+
+/// Counts calls from the telemetry, such as a flush starting to wait for the batch in flight.
+final class TelemetryCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+
+    var value: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return count
+    }
+
+    func increment() {
+        lock.lock()
+        count += 1
+        lock.unlock()
     }
 }
 
