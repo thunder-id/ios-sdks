@@ -54,6 +54,7 @@ jobs:
         working-directory: Tests/e2e
         env:
           THUNDERID_VERSION: ${{ inputs.thunderid-version }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: ./run-e2e.sh
 
       - name: 📤 Upload Debug Artifacts
