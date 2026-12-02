@@ -1,3 +1,10 @@
+## 1.18.0
+
+### 🚀 Features
+* Add opt-in usage telemetry by @bhagyasakalanka in https://github.com/thunder-id/ios-sdks/pull/55
+
+**Full Changelog**: https://github.com/thunder-id/ios-sdks/compare/1.17.0...1.18.0
+
 ## 1.17.0
 
 ### 🚀 Features
