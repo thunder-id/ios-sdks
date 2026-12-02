@@ -62,19 +62,22 @@ struct TelemetryApiRules {
     ///   - kinds: Top-level collections whose next word is a kind, such as `connections`.
     ///   - addressWords: Words after a collection that start an address, such as `tree`.
     ///   - actions: Words that end a POST to a sub-collection as an action on the parent, such as `suspend`.
+    ///   - singularWords: Words that end in `s` but are not plurals, such as `cors`, so never a collection.
     init(
         bases: [String],
         parentActions: [String: [TelemetryChange: String]] = [:],
         kinds: [String] = [],
         addressWords: [String] = [],
-        actions: [String] = []
+        actions: [String] = [],
+        singularWords: [String] = []
     ) {
         self.bases = bases
         vocabulary = TelemetryApiVocabulary(
             parentActions: parentActions,
             kinds: Set(kinds.map { $0.lowercased() }),
             addressWords: Set(addressWords.map { $0.lowercased() }),
-            actions: Set(actions.map { $0.lowercased() })
+            actions: Set(actions.map { $0.lowercased() }),
+            singularWords: Set(singularWords.map { $0.lowercased() })
         )
     }
 
@@ -142,11 +145,13 @@ struct TelemetryApiRules {
         var route: [String] = []
         var index = 0
         // Words in front of the first collection, such as `design` in `/design/themes`.
-        while index < path.count, !Self.isCollection(path[index]), Self.matches(path[index], Self.templateWord) {
+        let singularWords = vocabulary.singularWords
+        while index < path.count, !Self.isCollection(path[index], singularWords: singularWords),
+              Self.matches(path[index], Self.templateWord) {
             route.append(path[index].lowercased())
             index += 1
         }
-        guard index < path.count, Self.isCollection(path[index]) else {
+        guard index < path.count, Self.isCollection(path[index], singularWords: singularWords) else {
             return Self.withoutCollection(verb: verb, change: change, path: path, words: route)
         }
         var walk = TelemetryPathWalk(
@@ -218,9 +223,9 @@ struct TelemetryApiRules {
     }
 
     /// Whether a segment names a collection, such as `applications`, and is not an action.
-    fileprivate static func isCollection(_ segment: String) -> Bool {
+    fileprivate static func isCollection(_ segment: String, singularWords: Set<String>) -> Bool {
         segment.count > 2 && isWord(segment) && !isChangeWord(segment)
-            && TelemetryNames.isCollection(segment.lowercased())
+            && TelemetryNames.isCollection(segment.lowercased(), singularWords: singularWords)
     }
 
     private static func matches(_ value: String, _ regex: NSRegularExpression?) -> Bool {
@@ -276,6 +281,8 @@ struct TelemetryApiVocabulary {
     let addressWords: Set<String>
     /// Words that end a POST to a sub-collection as an action on the parent, in lower case.
     let actions: Set<String>
+    /// Words that end in `s` but are not plurals, such as `cors`, so never a collection, in lower case.
+    let singularWords: Set<String>
 }
 
 /// What a write does to the resource it names.
@@ -330,7 +337,7 @@ private struct TelemetryPathWalk {
     /// Reads a collection and what follows it.
     mutating func collection() -> Step {
         let collection = path[index].lowercased()
-        let type = TelemetryNames.singular(collection)
+        let type = TelemetryNames.singular(collection, singularWords: vocabulary.singularWords)
         route.append(collection)
         index += 1
         let data = parent.map { ["parent_type": $0] } ?? [:]
@@ -375,7 +382,7 @@ private struct TelemetryPathWalk {
         // A label and its value in front of a sub-collection of a sub-collection, such as `ns/{namespace}` in
         // `/languages/{id}/translations/ns/{namespace}/keys`: the label is kept and the value is not.
         if parent != nil, isLabel(segment), index + 2 < path.count,
-           TelemetryApiRules.isCollection(path[index + 2]) {
+           TelemetryApiRules.isCollection(path[index + 2], singularWords: vocabulary.singularWords) {
             route += [segment.lowercased(), "{id}"]
             index += 2
             parent = type
@@ -417,7 +424,7 @@ private struct TelemetryPathWalk {
         let rest = path[index...].map { $0.lowercased() }
 
         // A sub-resource of the item.
-        if TelemetryApiRules.isCollection(path[index]) {
+        if TelemetryApiRules.isCollection(path[index], singularWords: vocabulary.singularWords) {
             parent = type
             return .subResource
         }

@@ -97,6 +97,27 @@ final class TelemetryEncoderTests: XCTestCase {
         XCTAssertEqual(request["label"] as? String, "at 2026-01-02T03:04:05.000Z")
     }
 
+    func testFillsAnExpressionThatReadsNothingFromItsDefaultWhichMayHoldAColon() throws {
+        let encoder = TelemetryEncoder(format: .mapping, mapping: TelemetryMapping(template: [
+            "page": "https://app.example.com{{attributes.page | default: /}}",
+            "route": "{{attributes.route | default: https://app.example.com/}}"
+        ]))
+        let first = try XCTUnwrap(try json(encoder.encode([event])[0]) as? [[String: String]])
+        XCTAssertEqual(first, [["page": "https://app.example.com/", "route": "/applications"]])
+        var onPage = event
+        onPage.page = "/groups/:id"
+        onPage.route = nil
+        let second = try XCTUnwrap(try json(encoder.encode([onPage])[0]) as? [[String: String]])
+        XCTAssertEqual(second, [["page": "https://app.example.com/groups/:id", "route": "https://app.example.com/"]])
+    }
+
+    func testSendsThePageAsPageRouteInOpenTelemetry() throws {
+        var onPage = event
+        onPage.page = "/applications/:id"
+        let body = try XCTUnwrap(String(data: TelemetryEncoder(format: .otlp).encode([onPage])[0], encoding: .utf8))
+        XCTAssertTrue(body.contains(#"{"key":"page.route","value":{"stringValue":"/applications/:id"}}"#))
+    }
+
     func testSendsEachEventOnItsOwnWhenTheMappingAsksAndNothingForNoEvents() {
         let encoder = TelemetryEncoder(
             format: .mapping,

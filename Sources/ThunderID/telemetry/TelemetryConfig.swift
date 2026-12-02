@@ -24,6 +24,10 @@ public struct TelemetryConfig {
     public var mapping: TelemetryMapping?
     /// A product prefix added to every name, such as `acme` for `acme.application.create`.
     public var prefix: String?
+    /// Words that end in `s` but are not plurals, such as `cors`, `sms` or `news`, so they are never read as
+    /// a collection, in page names and API events alike. Matched in any case. Without `["cors"]`,
+    /// `PUT /server-config/cors` is `cor.update`; with it, `server-config.update`. Defaults to none.
+    public var singularWords: [String]
     /// Codes added to every event, such as the product, the plan tier or the region. `service.name` names
     /// the service in the OTLP resource, which defaults to `unknown_service`.
     public var context: [String: String]
@@ -50,6 +54,7 @@ public struct TelemetryConfig {
         format: TelemetryFormat = .otlp,
         mapping: TelemetryMapping? = nil,
         prefix: String? = nil,
+        singularWords: [String] = [],
         context: [String: String] = [:],
         consent: (() -> Bool)? = nil,
         identity: TelemetryIdentityConfig = .init(),
@@ -63,6 +68,7 @@ public struct TelemetryConfig {
         self.format = format
         self.mapping = mapping
         self.prefix = prefix
+        self.singularWords = singularWords
         self.context = context
         self.consent = consent
         self.identity = identity
@@ -95,9 +101,10 @@ public struct TelemetryMapping {
     }
 
     /// The shape of one event, as JSON values. Strings may hold `{{path}}` expressions read from the event,
-    /// with filters (`{{attributes.user.id | uuid}}`): `uuid`, `lookup: <table>` and `date`. A key
-    /// starting with `...` spreads an object value into its parent. An expression that reads nothing
-    /// leaves its key out.
+    /// with filters (`{{attributes.user.id | uuid}}`, `{{attributes.page | default: /}}`): `uuid`,
+    /// `lookup: <table>`, `date` and `default: <text>`, which gives the text when the value reads nothing; a
+    /// filter's argument is everything after its first `:`. A key starting with `...` spreads an object value
+    /// into its parent. An expression that reads nothing leaves its key out.
     public var template: [String: Any]
     /// Lookup tables, for the `lookup` filter: `{{name | lookup: features}}` reads `tables["features"][name]`.
     public var tables: [String: [String: Any]]
