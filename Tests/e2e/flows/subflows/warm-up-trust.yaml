@@ -1,0 +1,19 @@
+appId: dev.thunderid.Quickstart
+---
+# Run once by run-e2e.sh before the suite, not as a test of its own.
+#
+# The first TLS trust evaluation on a freshly booted simulator makes trustd download and verify
+# Apple's PKI trust assets over the network, and until that finishes it answers no evaluation at
+# all. The server drops a TLS handshake after 10 seconds (it logs "TLS handshake error ... i/o
+# timeout"), so a flow that opens a connection meanwhile never gets its response and times out.
+# Opening the sign-in form once, with a generous timeout, lets trustd finish before any flow starts
+# its clock. The Flutter SDK's suite does the same.
+- launchApp:
+    clearState: true
+- runFlow: ensure-signed-out.yaml
+- tapOn: "Sign in"
+- extendedWaitUntil:
+    visible:
+      id: "thunderid-field-username"
+    timeout: 600000
+- stopApp
