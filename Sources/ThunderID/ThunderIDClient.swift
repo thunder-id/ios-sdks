@@ -54,12 +54,17 @@ public final class ThunderIDClient {
         // With sign-in on a backend, `baseUrl` is the backend's, and API paths such as `/users/me` resolve
         // against its proxy, which maps them to the API.
         let backendEndpoints = try config.endpoints.backend.map {
-            try ResolvedBackendEndpoints.resolve($0, baseUrl: config.baseUrl)
+            try ResolvedBackendEndpoints.resolve($0, baseUrl: try config.requireBaseUrl(for: "sign-in on a backend"))
         }
         self.config = config
         cachedServerMetadata = nil
         let adapter = storage ?? config.storage ?? KeychainStorageAdapter(service: "dev.\(config.vendor).sdk")
-        let http = HTTPClient(baseUrl: backendEndpoints?.proxy ?? config.baseUrl, session: session)
+        // Without a `baseUrl` the client reaches only the provider `endpoints.wellKnown` names.
+        let http = HTTPClient(
+            baseUrl: backendEndpoints?.proxy ?? config.baseUrlIfSet,
+            session: session,
+            pinnedHostUrl: config.wellKnownIfSet
+        )
         tokenStore = TokenStore(storage: adapter)
         let tokens = makeTokenHandling(http: http, tokenStore: tokenStore!, config: config)
         (jwksCache, tokenValidator, tokenRefresher) = (tokens.keys, tokens.validator, tokens.refresher)
@@ -154,7 +159,9 @@ public final class ThunderIDClient {
     ///
     /// It authorizes at the `authorization_endpoint` of the server's metadata once the client has read it,
     /// and at `{baseUrl}/oauth2/authorize` until then. ``signInURL(options:)`` reads the metadata first, so
-    /// use it when `baseUrl` is the issuer of an OpenID provider other than ThunderID.
+    /// use it when `baseUrl` is the issuer of an OpenID provider other than ThunderID. With no `baseUrl`
+    /// there is no such fallback: this throws until the metadata has been read, which
+    /// ``signInURL(options:)`` does.
     ///
     /// With ``SignInOptions/organizationUnitId`` the sign-in is bounded to that unit: it authorizes at
     /// `{baseUrl}/ou/{ouId}/oauth2/authorize`, and ``handleRedirectCallback(url:)`` redeems the code at that
@@ -351,15 +358,7 @@ public final class ThunderIDClient {
     }
 
     private func validateConfig(_ config: ThunderIDConfig) throws {
-        guard !config.baseUrl.isEmpty else {
-            throw ThunderIDError(code: .invalidConfiguration, message: "baseUrl is required")
-        }
-        guard config.baseUrl.hasPrefix("https://") else {
-            throw ThunderIDError(code: .invalidConfiguration, message: "baseUrl must use HTTPS")
-        }
-        if let wellKnown = config.endpoints.wellKnown, URL(string: wellKnown)?.scheme != "https" {
-            throw ThunderIDError(code: .invalidConfiguration, message: "endpoints.wellKnown must be an HTTPS URL")
-        }
+        try config.validateServerAddress()
         guard !config.attestationEnabled || config.attestationTokenProvider != nil else {
             throw ThunderIDError(
                 code: .invalidConfiguration,

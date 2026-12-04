@@ -137,7 +137,11 @@ extension ThunderIDClient {
     /// Posts JSON to a path under `baseUrl` without a token and returns the body whatever the status. Logs
     /// nothing: the bodies carry assertions.
     private func sendJSON(_ path: String, body: [String: Any]) async throws -> (Data, Int) {
-        guard let httpClient, let url = httpClient.url(forPath: path), url.scheme == "https" else {
+        guard let httpClient else {
+            throw ThunderIDError(code: .sdkNotInitialized, message: "Call initialize() before using the SDK")
+        }
+        let url = try httpClient.requireURL(forPath: path)
+        guard url.scheme == "https" else {
             throw ThunderIDError(code: .invalidConfiguration, message: "baseUrl must use HTTPS")
         }
         var request = URLRequest(url: url)

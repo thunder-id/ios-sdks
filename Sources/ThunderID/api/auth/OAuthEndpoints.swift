@@ -57,8 +57,10 @@ extension ThunderIDClient {
     }
 
     /// `{baseUrl}{path}`, or `{baseUrl}/ou/{ouId}{path}` for a sign-in bounded to an organization unit.
+    /// Throws when there is no `baseUrl`: these are the ThunderID server's own paths.
     func oauthURL(_ path: String, organizationUnitId: String?, config: ThunderIDConfig) throws -> String {
-        let base = config.baseUrl.hasSuffix("/") ? String(config.baseUrl.dropLast()) : config.baseUrl
+        let operation = organizationUnitId == nil ? "`\(path)`" : "an organization unit's `\(path)`"
+        let base = try config.requireBaseUrl(for: operation)
         guard let ouId = organizationUnitId else { return base + path }
         return "\(base)/ou/\(try Self.organizationUnitSegment(ouId))\(path)"
     }
@@ -66,6 +68,9 @@ extension ThunderIDClient {
     /// An endpoint of the redirect sign-in: the HTTPS URL `metadata` advertises at `keyPath`, or
     /// `{baseUrl}{path}` when there is no metadata or it names none. A ThunderID server advertises exactly
     /// those paths; another OpenID provider advertises its own, so `baseUrl` can be its issuer.
+    ///
+    /// With no `baseUrl` there is no path to fall back to, so the endpoint has to come from the discovery
+    /// document: it throws when that has not been read or does not name the endpoint.
     func endpoint(
         _ keyPath: KeyPath<ServerMetadata, String?>,
         in metadata: ServerMetadata?,
@@ -75,7 +80,53 @@ extension ThunderIDClient {
         if let advertised = metadata?[keyPath: keyPath], URL(string: advertised)?.scheme == "https" {
             return advertised
         }
+        return try defaultEndpoint(path, in: metadata, config: config)
+    }
+
+    /// `{baseUrl}{path}`, for an endpoint the metadata does not advertise. With no `baseUrl` it throws the
+    /// error that names the discovery document.
+    func defaultEndpoint(_ path: String, in metadata: ServerMetadata?, config: ThunderIDConfig) throws -> String {
+        guard config.baseUrlIfSet != nil else {
+            throw Self.undiscoveredEndpoint(path, isRead: metadata != nil, config: config)
+        }
         return try oauthURL(path, organizationUnitId: nil, config: config)
+    }
+
+    /// The error of an endpoint the discovery document did not give, when there is no `baseUrl` to derive
+    /// it from.
+    static func undiscoveredEndpoint(_ path: String, isRead: Bool, config: ThunderIDConfig) -> ThunderIDError {
+        let document = discoveryURL(config) ?? "endpoints.wellKnown"
+        guard isRead else {
+            return ThunderIDError(
+                code: .unsupportedOperation,
+                message: "The discovery document at \(document) has not been read, and no `baseUrl` is "
+                    + "configured to derive the endpoints from: use an operation that reads it first, such as "
+                    + "signInURL(options:)"
+            )
+        }
+        return ThunderIDError(
+            code: .endpointNotAdvertised,
+            message: "The discovery document at \(document) names no HTTPS endpoint in place of `\(path)`, "
+                + "and no `baseUrl` is configured to derive it from"
+        )
+    }
+
+    /// The server's metadata for resolving an endpoint, or `nil` when it cannot be read and the paths under
+    /// `baseUrl` stand in for it. With no `baseUrl` nothing stands in, so a document that cannot be read
+    /// throws an error that names it.
+    func endpointMetadata(_ config: ThunderIDConfig) async throws -> ServerMetadata? {
+        guard config.baseUrlIfSet == nil else { return try? await serverMetadata() }
+        do {
+            return try await serverMetadata()
+        } catch {
+            let document = Self.discoveryURL(config) ?? "endpoints.wellKnown"
+            throw ThunderIDError(
+                code: (error as? ThunderIDError)?.code ?? .networkError,
+                message: "The discovery document at \(document) could not be read, and no `baseUrl` is "
+                    + "configured to derive the endpoints from",
+                underlyingError: error
+            )
+        }
     }
 
     /// Where a redirect sign-in authorizes: the unit's `{baseUrl}/ou/{ouId}/oauth2/authorize` for a sign-in
@@ -94,10 +145,10 @@ extension ThunderIDClient {
     }
 
     /// ``endpoint(_:in:fallback:config:)`` with the server's metadata, read when it is not yet. Metadata that
-    /// cannot be read falls back to the path, and is read again next time.
+    /// cannot be read falls back to the path, and is read again next time. With no `baseUrl` it throws instead.
     func discoveredEndpoint(_ keyPath: KeyPath<ServerMetadata, String?>, fallback path: String) async throws -> URL {
         let config = try requireConfig()
-        let metadata = try? await serverMetadata()
+        let metadata = try await endpointMetadata(config)
         let value = try endpoint(keyPath, in: metadata, fallback: path, config: config)
         guard let url = URL(string: value) else {
             throw ThunderIDError(code: .invalidConfiguration, message: "Invalid URL: \(value)")
@@ -141,10 +192,10 @@ extension ThunderIDClient {
     static let discoverySuffix = "/.well-known/openid-configuration"
 
     /// Where the server's metadata is read: `endpoints.wellKnown`, or `{baseUrl}/.well-known/openid-configuration`.
-    static func discoveryURL(_ config: ThunderIDConfig) -> String {
+    /// `nil` when neither is configured, which initialization refuses.
+    static func discoveryURL(_ config: ThunderIDConfig) -> String? {
         if let wellKnown = config.endpoints.wellKnown { return wellKnown }
-        let base = config.baseUrl.hasSuffix("/") ? String(config.baseUrl.dropLast()) : config.baseUrl
-        return base + discoverySuffix
+        return (try? config.requireBaseUrl(for: "discovery")).map { $0 + discoverySuffix }
     }
 
     /// The issuer an ID token must name (OpenID Connect Discovery 1.0 section 4.3). The discovery base is
@@ -161,7 +212,8 @@ extension ThunderIDClient {
             guard wellKnown.hasSuffix(Self.discoverySuffix) else { return advertised }
             discoveryBase = String(wellKnown.dropLast(Self.discoverySuffix.count))
         } else {
-            discoveryBase = config.baseUrl
+            guard let base = config.baseUrlIfSet else { return nil }
+            discoveryBase = base
         }
         let trimmed: (String) -> String = { $0.hasSuffix("/") ? String($0.dropLast()) : $0 }
         guard let advertised, trimmed(advertised) == trimmed(discoveryBase) else { return discoveryBase }
@@ -172,7 +224,7 @@ extension ThunderIDClient {
     func serverMetadata() async throws -> ServerMetadata {
         if let metadata = cachedServerMetadata { return metadata }
         let config = try requireConfig()
-        guard let url = URL(string: Self.discoveryURL(config)), let httpClient else {
+        guard let url = Self.discoveryURL(config).flatMap({ URL(string: $0) }), let httpClient else {
             throw ThunderIDError(code: .invalidConfiguration, message: "Could not build the discovery URL")
         }
         var request = URLRequest(url: url)

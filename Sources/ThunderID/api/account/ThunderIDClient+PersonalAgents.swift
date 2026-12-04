@@ -78,8 +78,8 @@ private extension ThunderIDClient {
             }
             path += "/" + (segment.addingPercentEncoding(withAllowedCharacters: ManagementPath.allowed) ?? segment)
         }
-        guard let base = httpClient.url(forPath: path), var components = URLComponents(
-            url: base,
+        guard var components = URLComponents(
+            url: try httpClient.requireURL(forPath: path),
             resolvingAgainstBaseURL: false
         ) else {
             throw ThunderIDError(code: .invalidConfiguration, message: "Invalid URL for \(path)")
