@@ -9,7 +9,7 @@ final class TokenValidator {
     private let jwksCache: JWKSCache
     private let config: ThunderIDConfig
     /// The issuer an ID token must name, from the server's metadata. Without it, `config.baseUrl`. When it
-    /// answers `nil`, no issuer can be trusted and the token is refused.
+    /// answers `nil`, or there is neither, no issuer can be trusted and the token is refused.
     private let issuer: (() async -> String?)?
 
     init(jwksCache: JWKSCache, config: ThunderIDConfig, issuer: (() async -> String?)? = nil) {

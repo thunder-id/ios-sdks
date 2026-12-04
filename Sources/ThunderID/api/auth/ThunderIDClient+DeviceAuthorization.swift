@@ -85,9 +85,9 @@ public extension ThunderIDClient {
         let config = try requireConfig()
         try refuseInBackendMode("startDeviceAuthorization")
         let clientId = try requirePublicClient(config, for: "device authorization")
-        let advertised = try? await serverMetadata().deviceAuthorizationEndpoint
-        let fallback = try oauthURL("/oauth2/device-authorize", organizationUnitId: nil, config: config)
-        let endpoint = advertised ?? fallback
+        let metadata = try await endpointMetadata(config)
+        let endpoint = try metadata?.deviceAuthorizationEndpoint
+            ?? defaultEndpoint("/oauth2/device-authorize", in: metadata, config: config)
         var form: [(String, String)] = [("client_id", clientId), ("scope", config.scopes.joined(separator: " "))]
         if let resource { form.append(("resource", resource)) }
         do {

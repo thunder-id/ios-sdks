@@ -22,20 +22,22 @@ public extension ThunderIDClient {
     /// `require_pushed_authorization_requests`, the authorization request is posted to `/oauth2/par`
     /// (RFC 9126) and the URL carries only `client_id` and the returned `request_uri`. Otherwise it is the
     /// URL ``buildSignInURL(options:)`` builds. Either way it authorizes at the `authorization_endpoint` the
-    /// server's metadata advertises, falling back to `{baseUrl}/oauth2/authorize`. A unit-bounded sign-in
+    /// server's metadata advertises, falling back to `{baseUrl}/oauth2/authorize` when there is a `baseUrl`;
+    /// with none, a discovery document that cannot be read fails the call. A unit-bounded sign-in
     /// (``SignInOptions/organizationUnitId``) authorizes at that unit's authorization endpoint either way.
     func signInURL(options: SignInOptions? = nil) async throws -> URL {
         let config = try requireConfig()
         if backend != nil { return try buildSignInURL(options: options) }
-        // Read the metadata first, so the URL uses the advertised authorization endpoint.
-        _ = try? await serverMetadata()
+        // Read the metadata first, so the URL uses the advertised authorization endpoint. With no `baseUrl`
+        // it is the only place the endpoint comes from, so it has to be readable.
+        _ = try await endpointMetadata(config)
         guard try await shouldPushAuthorizationRequest(config) else {
             return try buildSignInURL(options: options)
         }
         let clientId = try requireClientId(config, for: "redirect sign-in")
         let metadata = try? await serverMetadata()
-        let fallback = try oauthURL("/oauth2/par", organizationUnitId: nil, config: config)
-        let parEndpoint = metadata?.pushedAuthorizationRequestEndpoint ?? fallback
+        let parEndpoint = try metadata?.pushedAuthorizationRequestEndpoint
+            ?? defaultEndpoint("/oauth2/par", in: metadata, config: config)
         let parameters = authorizationParameters(clientId: clientId, options: options, config: config)
         let form = parameters.compactMap { item in item.value.map { (item.name, $0) } }
         let pushed: PushedAuthorizationResponse

@@ -87,11 +87,14 @@ extension ThunderIDClient {
         }
         // With sign-in on a backend, `baseUrl` is the backend's: the management API is under its proxy,
         // which maps it to the API.
-        let base = backend?.endpoints.proxy ?? config.baseUrl
+        let base = backend?.endpoints.proxy ?? config.baseUrlIfSet
+        // Without a `baseUrl`, only a collection with a URL of its own can be addressed: the transport
+        // refuses the requests of any other before sending them.
+        let collectionUrl = override.flatMap { config.endpoints[keyPath: $0] } ?? base.map { "\($0)/\(collection)" }
         return ManagementTransport(
             httpClient: httpClient,
-            baseUrl: base,
-            collectionUrl: override.flatMap { config.endpoints[keyPath: $0] } ?? "\(base)/\(collection)",
+            baseUrl: base ?? "",
+            collectionUrl: collectionUrl ?? "",
             fetcher: config.http.fetcher,
             isSensitive: isSensitive
         )

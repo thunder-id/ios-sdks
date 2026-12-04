@@ -13,8 +13,9 @@ struct ClientTelemetryDependencies {
     /// The base URLs of the SDK's API, watched for API events: `baseUrl` and the management collections'
     /// hosts, or the backend's proxy when sign-in runs on a backend.
     var apiBases: [String]
-    /// `baseUrl`, whose origin decides whether the app's token may go to the endpoint.
-    var baseUrl: String
+    /// `baseUrl`, whose origin decides whether the app's token may go to the endpoint. `nil` when there is
+    /// none, and the app's token then goes nowhere.
+    var baseUrl: String?
     /// Whether sign-in runs on a backend, which holds the tokens, so the app has none to send.
     var backend: Bool
     /// The vendor, which namespaces what the telemetry stores.
@@ -155,8 +156,12 @@ final class ClientTelemetry {
         case .app:
             let endpointOrigin = URLComponents(url: endpoint, resolvingAgainstBaseURL: true)
                 .flatMap(TelemetryApiRules.origin)
-            let baseOrigin = URLComponents(string: dependencies.baseUrl).flatMap(TelemetryApiRules.origin)
-            guard !dependencies.backend, let endpointOrigin, endpointOrigin == baseOrigin else { return { nil } }
+            let baseOrigin = dependencies.baseUrl
+                .flatMap { URLComponents(string: $0) }
+                .flatMap(TelemetryApiRules.origin)
+            guard !dependencies.backend, let endpointOrigin, let baseOrigin, endpointOrigin == baseOrigin else {
+                return { nil }
+            }
             return dependencies.accessToken
         }
     }

@@ -50,7 +50,7 @@ extension ThunderIDClient {
         guard let telemetryConfig = config.telemetry else { return }
         let dependencies = ClientTelemetryDependencies(
             apiBases: backend.map { [$0.endpoints.proxy] } ?? Self.telemetryApiBases(config),
-            baseUrl: config.baseUrl,
+            baseUrl: config.baseUrlIfSet,
             backend: backend != nil,
             vendor: config.vendor,
             claims: { [weak self] in await self?.telemetryClaims() },
@@ -105,10 +105,10 @@ extension ThunderIDClient {
         return claims?.mapValues(\.value)
     }
 
-    /// The APIs watched for API events: `baseUrl`, and the host of each management collection that is
+    /// The APIs watched for API events: `baseUrl` when there is one, and the host of each management collection that is
     /// configured elsewhere, as the collection URL without its last segment.
     static func telemetryApiBases(_ config: ThunderIDConfig) -> [String] {
-        var bases = [config.baseUrl]
+        var bases = [config.baseUrlIfSet].compactMap { $0 }
         for child in Mirror(reflecting: config.endpoints).children where child.label != "wellKnown" {
             guard let value = child.value as? String,
                   var components = URLComponents(string: value), components.host != nil else {

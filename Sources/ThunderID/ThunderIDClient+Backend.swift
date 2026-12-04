@@ -23,7 +23,8 @@ public extension ThunderIDClient {
     /// When sign-in runs on a backend, a path such as `/users`, or a URL already under the backend's proxy,
     /// goes through the proxy with the session handle, and a request under
     /// `endpoints.backend.bypass` goes straight there, with the access token unless `attachToken` is off.
-    /// Otherwise a request under `baseUrl` carries the access token.
+    /// Otherwise a request under `baseUrl` carries the access token, and with no `baseUrl` every request
+    /// is refused with `invalidConfiguration`.
     /// Any other URL is refused with `unsupportedOperation`, rather than sent without credentials.
     func httpRequest(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let config = try requireConfig()
@@ -31,7 +32,7 @@ public extension ThunderIDClient {
             throw ThunderIDError(code: .sdkNotInitialized, message: "Call initialize() before using the SDK")
         }
         if let backendHttp { return try await backendHttp.send(request) }
-        let base = config.baseUrl.hasSuffix("/") ? String(config.baseUrl.dropLast()) : config.baseUrl
+        let base = try config.requireBaseUrl(for: "a request sent with the access token")
         guard let url = request.url?.absoluteString,
               url == base || url.hasPrefix("\(base)/") || url.hasPrefix("\(base)?") else {
             throw ThunderIDError(
