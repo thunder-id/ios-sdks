@@ -164,6 +164,39 @@ public extension ThunderIDState {
         )
     }
 
+    /// The handle of the administrator-initiated credential reset flow the server configures, keyed by
+    /// `flow` server-config key. Empty when none is set, in which case the reset is not offered. Reading it
+    /// needs a token that may read the server configuration.
+    func adminCredentialResetFlowQuery(
+        fetcher: ThunderIDFetcher? = nil
+    ) -> ResourceQuery<[AdministrationFlowConfigKey: String]> {
+        let client = client
+        return query(key: ["administration-flows", "credential-reset"]) {
+            try await client.administrationFlows.resolveHandles([.adminUserCredentialReset], fetcher: fetcher)
+        }
+    }
+
+    /// Sends a user a link to set a new value for a credential, through the administrator-initiated reset
+    /// flow, and returns the credential's name. With no `handle`, it runs the handle the server configures.
+    func sendUserCredentialResetMutation(
+        handle: String? = nil,
+        fetcher: ThunderIDFetcher? = nil
+    ) -> ResourceMutation<(id: String, credential: String), String> {
+        let client = client
+        return mutation(
+            invalidating: { _ in [] },
+            perform: { input in
+                try await client.users.sendCredentialReset(
+                    id: input.id,
+                    credential: input.credential,
+                    handle: handle,
+                    fetcher: fetcher
+                )
+                return input.credential
+            }
+        )
+    }
+
     // MARK: - Agents
 
     func agentsQuery(

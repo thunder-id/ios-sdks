@@ -97,10 +97,11 @@ extension ExplorerCatalog {
         ) { values in
             let head = values.isLive
                 ? "UserDetails(userId: \(quote(values.text("userId"))), deletable: true, lifecycleActions: true, "
-                    + "attributeVerification: true)"
+                    + "attributeVerification: true, credentialReset: true)"
                 : "BaseUserDetails(user: user, groups: groups, userSchema: schema, onDelete: {}, "
                     + "lifecycleActions: actions, "
-                    + "onLifecycleAction: { action, note in }, onSendVerification: { attribute in })"
+                    + "onLifecycleAction: { action, note in }, onSendVerification: { attribute in }, "
+                    + "resettableCredentials: [\"password\"], onSendCredentialReset: { credential in })"
             return """
             \(head) { details in
                 VStack(alignment: .leading, spacing: 12) {
@@ -120,6 +121,13 @@ extension ExplorerCatalog {
                             Button("Verify") { send(name) }.disabled(details.isSendingVerification)
                         }
                     }
+                    if let reset = details.onSendCredentialReset {
+                        ForEach(details.resettableCredentials, id: \\.self) { name in
+                            // The current value stops working once the link is sent, so the menu asks first.
+                            Menu("Reset \\(name)") { Button("Send reset link", role: .destructive) { reset(name) } }
+                        }
+                    }
+                    if let error = details.error { Text(error).foregroundStyle(.red) }
                     if let delete = details.onDelete {
                         Button("Delete", role: .destructive, action: delete)
                     }

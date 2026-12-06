@@ -165,6 +165,18 @@ enum TeINStrings {
         "admin.users.details.verification.sent": "ధృవీకరణ లింక్ {destination}కి పంపబడింది.",
         "admin.users.details.verification.sent_generic": "ధృవీకరణ లింక్ పంపబడింది.",
         "admin.users.details.verification.error": "ధృవీకరణ లింక్\u{200C}ను పంపలేకపోయాము. దయచేసి మళ్లీ ప్రయత్నించండి.",
+        "admin.users.details.credentials": "ఆధారాలు",
+        "admin.users.details.credentials.reset": "రీసెట్ లింక్ పంపండి",
+        "admin.users.details.credentials.reset_confirm":
+            "కొత్త {credential} సెట్ చేయడానికి {name}కి లింక్ పంపాలా? లింక్ పంపిన వెంటనే ప్రస్తుత {credential} " +
+            "పనిచేయదు.",
+        "admin.users.details.credentials.sent":
+            "రీసెట్ లింక్ పంపబడింది. వినియోగదారు కొత్తది సెట్ చేసే వరకు {credential} పనిచేయదు.",
+        "admin.users.details.credentials.error":
+            "రీసెట్ లింక్\u{200C}ను పంపడం సాధ్యం కాలేదు. దయచేసి మళ్లీ ప్రయత్నించండి.",
+        "admin.users.details.credentials.held":
+            "ఖాతా నిలిపివేయబడినప్పుడు లేదా గడువు ముగిసినప్పుడు రీసెట్ లింక్ పంపలేరు.",
+        "admin.users.details.credentials.load_error": "ఆధారాల రీసెట్ సెట్టింగ్\u{200C}లను లోడ్ చేయడం సాధ్యం కాలేదు.",
         "admin.users.details.edit.error": "వినియోగదారుని సేవ్ చేయలేకపోయాము. దయచేసి మళ్లీ ప్రయత్నించండి.",
         "admin.groups.list.title": "సమూహాలు",
         "admin.groups.list.columns.name": "పేరు",

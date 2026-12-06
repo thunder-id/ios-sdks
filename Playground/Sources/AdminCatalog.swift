@@ -123,6 +123,8 @@ extension ExplorerCatalog {
                 "attributeVerification": name == "UserDetails" ? "true" : "false",
                 "emailVerified": "false",
                 "linkSent": "false",
+                "credentialReset": name == "UserDetails" ? "true" : "false",
+                "resetLinkSent": "false",
                 "administrationMode": "native"
             ]) { _, new in new },
             controls: [sourceControl, stateControl(["data", "loading", "error"])]
@@ -145,6 +147,11 @@ extension ExplorerCatalog {
             id: "email-verified",
             name: "Email verified",
             preset: ["source": "sample", "state": "data", "emailVerified": "true", "linkSent": "false"]
+        ),
+        Story(
+            id: "reset-link-sent",
+            name: "Reset link sent",
+            preset: ["source": "sample", "state": "data", "resetLinkSent": "true", "linkSent": "false"]
         )
     ]
 
@@ -152,7 +159,9 @@ extension ExplorerCatalog {
         [
             StoryControl(name: "attributeVerification", kind: .bool),
             StoryControl(name: "emailVerified", kind: .bool),
-            StoryControl(name: "linkSent", kind: .bool)
+            StoryControl(name: "linkSent", kind: .bool),
+            StoryControl(name: "credentialReset", kind: .bool),
+            StoryControl(name: "resetLinkSent", kind: .bool)
         ]
     }
 

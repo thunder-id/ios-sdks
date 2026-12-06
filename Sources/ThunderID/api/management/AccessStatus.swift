@@ -15,6 +15,8 @@ public struct AccessStatusValue: RawRepresentable, Codable, Hashable {
     public static let active = AccessStatusValue(rawValue: "ACTIVE")
     public static let locked = AccessStatusValue(rawValue: "LOCKED")
     public static let suspended = AccessStatusValue(rawValue: "SUSPENDED")
+    /// The account is past its validity period.
+    public static let expired = AccessStatusValue(rawValue: "EXPIRED")
 }
 
 /// What put an identity into the status it reports. A reason this SDK does not know keeps its raw value.

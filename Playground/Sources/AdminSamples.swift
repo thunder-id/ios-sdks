@@ -162,7 +162,13 @@ enum AdminSamples {
         """)
     }
 
-    static let verificationSchema: EntityTypeSchema = ["email": .init(type: "email")]
+    static let verificationSchema: EntityTypeSchema = [
+        "email": .init(type: "email"),
+        "password": .init(type: "string", credential: true)
+    ]
+
+    /// The sample user's credentials a reset link can be sent for.
+    static let resettableCredentials = AdminCredentialReset.resettableCredentials(in: verificationSchema)
 
     /// What a sent sample verification link reports.
     static let sentVerification = UserAttributeVerificationResult(

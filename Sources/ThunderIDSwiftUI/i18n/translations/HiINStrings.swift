@@ -160,6 +160,16 @@ enum HiINStrings {
         "admin.users.details.verification.sent": "सत्यापन लिंक {destination} पर भेजा गया।",
         "admin.users.details.verification.sent_generic": "सत्यापन लिंक भेजा गया।",
         "admin.users.details.verification.error": "सत्यापन लिंक नहीं भेजा जा सका। कृपया फिर से प्रयास करें।",
+        "admin.users.details.credentials": "क्रेडेंशियल",
+        "admin.users.details.credentials.reset": "रीसेट लिंक भेजें",
+        "admin.users.details.credentials.reset_confirm":
+            "{name} को नया {credential} सेट करने के लिए लिंक भेजें? लिंक भेजते ही मौजूदा {credential} काम करना बंद " +
+            "कर देगा।",
+        "admin.users.details.credentials.sent":
+            "रीसेट लिंक भेजा गया। जब तक उपयोगकर्ता नया सेट नहीं करता, {credential} काम नहीं करेगा।",
+        "admin.users.details.credentials.error": "रीसेट लिंक नहीं भेजा जा सका। कृपया फिर से प्रयास करें।",
+        "admin.users.details.credentials.held": "खाता निलंबित या समाप्त होने पर रीसेट लिंक नहीं भेजा जा सकता।",
+        "admin.users.details.credentials.load_error": "क्रेडेंशियल रीसेट सेटिंग्स लोड नहीं हो सकीं।",
         "admin.users.details.edit.error": "उपयोगकर्ता को सहेजा नहीं जा सका। कृपया फिर से प्रयास करें।",
         "admin.groups.list.title": "समूह",
         "admin.groups.list.columns.name": "नाम",

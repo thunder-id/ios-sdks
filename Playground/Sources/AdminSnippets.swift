@@ -34,9 +34,11 @@ enum AdminSnippets {
             let deletion = deletable ? ["deletable: true", "onDeleted: { /* deleted */ }"] : []
             let editable = values.flag("editable") ? ["editable: true"] : []
             let verification = name == "UserDetails" && values.flag("attributeVerification")
+            let reset = name == "UserDetails" && values.flag("credentialReset")
             return call(name, ["\(idKey): \(id)"] + administrationMode(values) + editable
                 + (lifecycle ? ["lifecycleActions: true"] : [])
-                + (verification ? ["attributeVerification: true"] : []) + deletion)
+                + (verification ? ["attributeVerification: true"] : [])
+                + (reset ? ["credentialReset: true"] : []) + deletion)
         }
         let record: [String]
         switch name {
@@ -51,6 +53,13 @@ enum AdminSnippets {
             + (lifecycle ? ["lifecycleActions: actions", "onLifecycleAction: { action, note in /* run */ }"] : [])
             + (name == "UserDetails" && values.flag("attributeVerification")
                 ? ["sentVerification: sent", "onSendVerification: { attribute in /* send */ }"]
+                : [])
+            + (name == "UserDetails" && values.flag("credentialReset")
+                ? [
+                    "resettableCredentials: AdminCredentialReset.resettableCredentials(in: schema)",
+                    "sentCredentialReset: sentCredential",
+                    "onSendCredentialReset: { credential in /* send */ }"
+                ]
                 : []))
     }
 

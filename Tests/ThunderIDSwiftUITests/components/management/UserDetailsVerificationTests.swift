@@ -83,11 +83,16 @@ final class UserDetailsVerificationTests: XCTestCase {
         XCTAssertNil(adminVerificationFlowHandle(enabled: true, configuredFlows: [.userSuspend: "s"]))
     }
 
-    func testReadsTheUserTypeOnlyWhileVerificationIsOn() throws {
-        XCTAssertEqual(verificationUserTypeHandle(user: try user(), attributeVerification: true), "customer")
-        XCTAssertNil(verificationUserTypeHandle(user: try user(), attributeVerification: false))
-        XCTAssertNil(verificationUserTypeHandle(user: try user(verified: nil), attributeVerification: true))
-        XCTAssertNil(verificationUserTypeHandle(user: nil, attributeVerification: true))
+    func testReadsTheUserTypeWhileVerificationOrResetIsOn() throws {
+        XCTAssertEqual(
+            detailsUserTypeHandle(user: try user(), attributeVerification: true, credentialReset: false),
+            "customer"
+        )
+        XCTAssertNil(detailsUserTypeHandle(user: try user(), attributeVerification: false, credentialReset: false))
+        XCTAssertNil(
+            detailsUserTypeHandle(user: try user(verified: nil), attributeVerification: true, credentialReset: false)
+        )
+        XCTAssertNil(detailsUserTypeHandle(user: nil, attributeVerification: true, credentialReset: true))
     }
 
     // MARK: - Built-in view

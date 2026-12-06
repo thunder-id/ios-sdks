@@ -15,14 +15,19 @@ final class AdministrationFlowTests: XCTestCase {
     }
 
     func testConstantsMatchTheServer() {
-        XCTAssertEqual(AdministrationFlowConfigKey.allCases.count, 18)
+        XCTAssertEqual(AdministrationFlowConfigKey.allCases.count, 19)
         XCTAssertEqual(
             AdministrationFlowConfigKey.adminAttributeVerification.rawValue,
             "adminAttributeVerificationFlow"
         )
         XCTAssertEqual(AdministrationFlowConfigKey.secretRegeneration.rawValue, "secretRegenerationFlow")
         XCTAssertEqual(AdministrationFlowConfigKey.groupMembershipRemoval.rawValue, "groupMembershipRemovalFlow")
+        XCTAssertEqual(
+            AdministrationFlowConfigKey.adminUserCredentialReset.rawValue,
+            "adminUserCredentialResetFlow"
+        )
         XCTAssertEqual(AdministrationFlowInput.subject, "subject")
+        XCTAssertEqual(AdministrationFlowInput.credential, "credential")
         XCTAssertEqual(AdministrationFlowInput.permissions, "targetPermissions")
         XCTAssertEqual(AdministrationFlowData.clientSecret, "clientSecret")
         XCTAssertEqual(AdministrationFlowConstants.flowType, "ADMINISTRATION")
