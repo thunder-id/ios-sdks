@@ -268,14 +268,16 @@ private struct UserDetailsHost<Content: View>: View {
         return AdminCredentialReset.resettableCredentials(in: userType?.schema)
     }
 
-    /// Whether a save or a send is in flight, so no other one may start.
+    /// Whether a save, send, lifecycle action or deletion is in flight, so no other one may start.
     private var isBusy: Bool {
         update.isLoading || user.isLoading || verification.isLoading || credentialReset.isLoading
+            || lifecycle.isLoading || deletion.isLoading
     }
 
     private func sendVerification(_ attribute: String) {
         Task {
             guard !isBusy else { return }
+            update.reset()
             credentialReset.reset()
             verification.reset()
             await verification.mutate((id: props.userId, attribute: attribute))
@@ -285,6 +287,7 @@ private struct UserDetailsHost<Content: View>: View {
     private func sendCredentialReset(_ credential: String) {
         Task {
             guard !isBusy else { return }
+            update.reset()
             verification.reset()
             credentialReset.reset()
             await credentialReset.mutate((id: props.userId, credential: credential))

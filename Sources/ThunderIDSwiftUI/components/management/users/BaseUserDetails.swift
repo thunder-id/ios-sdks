@@ -226,9 +226,9 @@ public struct BaseUserDetails<Content: View>: View {
         }
     }
 
-    /// Whether a save or a send is in flight, so no other one may start.
+    /// Whether a save, send, lifecycle action or deletion is in flight, so no other one may start.
     private var isBusy: Bool {
-        isUpdating || isSendingVerification || isSendingCredentialReset
+        isUpdating || isSendingVerification || isSendingCredentialReset || isRunningLifecycleAction || isDeleting
     }
 
     private var offeredCredentials: [String] {
@@ -299,7 +299,7 @@ public struct BaseUserDetails<Content: View>: View {
                         credentials: offeredCredentials,
                         isHeld: AdminCredentialReset.isHeld(user.status?.value),
                         isSending: isSendingCredentialReset,
-                        isBusy: isUpdating || isSendingVerification
+                        isBusy: isBusy
                     ) { credentialResetAction?($0) }
                 }
             }
@@ -378,7 +378,7 @@ private extension BaseUserDetails {
                     i18n: i18n,
                     submitLabel: i18n.resolve("admin.users.details.edit.save"),
                     isSubmitting: isUpdating,
-                    canSubmit: true,
+                    canSubmit: !isBusy,
                     onCancel: { self.draft = nil },
                     onSubmit: {
                         let edited = draft.mapValues { AnyCodable($0) }

@@ -141,12 +141,18 @@ extension ExplorerCatalog {
         Story(
             id: "verification-sent",
             name: "Verification link sent",
-            preset: ["source": "sample", "state": "data", "linkSent": "true", "emailVerified": "false"]
+            preset: [
+                "source": "sample", "state": "data",
+                "linkSent": "true", "emailVerified": "false", "resetLinkSent": "false"
+            ]
         ),
         Story(
             id: "email-verified",
             name: "Email verified",
-            preset: ["source": "sample", "state": "data", "emailVerified": "true", "linkSent": "false"]
+            preset: [
+                "source": "sample", "state": "data",
+                "emailVerified": "true", "linkSent": "false", "resetLinkSent": "false"
+            ]
         ),
         Story(
             id: "reset-link-sent",

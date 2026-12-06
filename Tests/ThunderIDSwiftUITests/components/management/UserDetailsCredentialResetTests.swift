@@ -173,14 +173,23 @@ final class UserDetailsCredentialResetTests: XCTestCase {
     }
 
     func testSuppressesSendingWhileAnotherOperationRuns() throws {
-        for (saving, verifying, resetting) in [(true, false, false), (false, true, false), (false, false, true)] {
+        let operations: [(saving: Bool, verifying: Bool, resetting: Bool, lifecycle: Bool, deleting: Bool)] = [
+            (true, false, false, false, false),
+            (false, true, false, false, false),
+            (false, false, true, false, false),
+            (false, false, false, true, false),
+            (false, false, false, false, true)
+        ]
+        for running in operations {
             let state = try capture { content in
                 BaseUserDetails(
                     user: try? self.user(),
-                    isUpdating: saving,
-                    isSendingVerification: verifying,
+                    isDeleting: running.deleting,
+                    isUpdating: running.saving,
+                    isRunningLifecycleAction: running.lifecycle,
+                    isSendingVerification: running.verifying,
                     resettableCredentials: ["password"],
-                    isSendingCredentialReset: resetting,
+                    isSendingCredentialReset: running.resetting,
                     onSendCredentialReset: { _ in XCTFail("A pending operation must prevent sending") },
                     content: content
                 )
