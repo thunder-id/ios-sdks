@@ -1,0 +1,13 @@
+{
+  "banners": [
+    {
+      "name": "repo",
+      "file": "repo-banner.png",
+      "alt": "ThunderID iOS SDK",
+      "eyebrow": "Official SDK",
+      "title": "iOS <accent>SDK</accent>",
+      "desc": "ThunderID for iOS developers. Secure, native identity for Apple platforms, with SwiftUI-first components and composables.",
+      "logo": "ios"
+    }
+  ]
+}
