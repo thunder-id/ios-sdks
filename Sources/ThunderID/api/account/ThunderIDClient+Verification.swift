@@ -73,9 +73,6 @@ extension ThunderIDClient {
         guard let flowClient, let httpClient else {
             throw ThunderIDError(code: .sdkNotInitialized, message: "Call initialize() before using the SDK")
         }
-        guard let url = httpClient.url(forPath: "/flow/execute") else {
-            throw ThunderIDError(code: .invalidConfiguration, message: "Invalid flow execution URL")
-        }
-        return (flowClient, url)
+        return (flowClient, try httpClient.requireURL(forPath: "/flow/execute"))
     }
 }

@@ -11,6 +11,8 @@ struct ManagementTransport {
     let httpClient: HTTPClient
     /// The server URL. Server-level requests go here whatever `collectionUrl` is.
     let baseUrl: String
+    /// Where the collection is. Empty when there is neither an `endpoints` override nor a `baseUrl` to
+    /// derive it from: every collection request then fails without being sent.
     let collectionUrl: String
     let fetcher: ThunderIDFetcher?
     /// Whether this collection's requests or responses can carry a credential, such as a secret value or
@@ -160,7 +162,7 @@ struct ManagementTransport {
     }
 
     private func url(segments: [String], query: [URLQueryItem]) throws -> URL {
-        var base = collectionUrl
+        var base = try requireCollectionUrl()
         while base.hasSuffix("/") {
             base.removeLast()
         }
@@ -175,7 +177,9 @@ struct ManagementTransport {
 
     /// `baseUrl` without trailing slashes. Throws when it is empty, since a collection URL alone cannot
     /// address a server-level path.
-    func requireBaseUrl(_ message: String = "A `baseUrl` is required for this request") throws -> String {
+    func requireBaseUrl(
+        _ message: String = "A `baseUrl` is required for this request, which addresses the ThunderID server"
+    ) throws -> String {
         var base = baseUrl.trimmingCharacters(in: .whitespaces)
         while base.hasSuffix("/") {
             base.removeLast()
@@ -186,11 +190,20 @@ struct ManagementTransport {
         return base
     }
 
+    /// The collection URL. Throws when there is none, which is a configuration with no `baseUrl` and no
+    /// `endpoints` override for this collection.
+    private func requireCollectionUrl() throws -> String {
+        guard !collectionUrl.isEmpty else {
+            throw ThunderIDConfig.missingBaseUrl(for: "a management request to a collection with no URL of its own")
+        }
+        return collectionUrl
+    }
+
     private func url(id: String?, subPath: String? = nil, query: [URLQueryItem]) throws -> URL {
         if let id, id.trimmingCharacters(in: .whitespaces).isEmpty {
             throw ThunderIDError(code: .invalidInput, message: "A resource identifier is required")
         }
-        var base = collectionUrl
+        var base = try requireCollectionUrl()
         while base.hasSuffix("/") {
             base.removeLast()
         }

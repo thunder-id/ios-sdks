@@ -158,9 +158,8 @@ extension ThunderIDClient {
         config: ThunderIDConfig,
         form: [(String, String)]
     ) async throws -> TokenResponse {
-        let fallback = try oauthURL("/oauth2/token", organizationUnitId: nil, config: config)
-        let advertised = try? await serverMetadata().tokenEndpoint
-        let endpoint = advertised ?? fallback
+        let metadata = try await endpointMetadata(config)
+        let endpoint = try metadata?.tokenEndpoint ?? defaultEndpoint("/oauth2/token", in: metadata, config: config)
         var wait = TimeInterval(max(interval, 1))
         while true {
             try await pollSleep(wait)

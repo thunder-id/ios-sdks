@@ -7,7 +7,9 @@ import os
 /// Performs HTTP requests against the ThunderID server. Enforces HTTPS and log sanitization (spec §11.5–11.6).
 final class HTTPClient {
     private static let logger = Logger(subsystem: "dev.thunderid.sdk", category: "HTTPClient")
-    private let baseUrl: String
+    /// Where path requests go. `nil` when the configuration has no `baseUrl`: a path request then fails
+    /// without being sent, and only absolute URLs, such as the ones a discovery document names, are reached.
+    private let baseUrl: String?
     private let session: URLSession
     private var accessTokenProvider: (() async throws -> String)?
     private var transport: Transport?
@@ -21,9 +23,23 @@ final class HTTPClient {
     /// request observer sees it.
     typealias Transport = (URLRequest, ThunderIDFetcher?, Bool) async throws -> (Data, HTTPURLResponse)
 
-    init(baseUrl: String, session: URLSession? = nil) {
+    /// - Parameter pinnedHostUrl: The URL whose host the default session applies the loopback rules to
+    ///   when there is no `baseUrl`, such as the discovery URL.
+    init(baseUrl: String?, session: URLSession? = nil, pinnedHostUrl: String? = nil) {
         self.baseUrl = baseUrl
-        self.session = session ?? LocalhostPinnedURLSession.make(for: baseUrl)
+        self.session = session ?? LocalhostPinnedURLSession.make(for: baseUrl ?? pinnedHostUrl ?? "")
+    }
+
+    /// `path` under `baseUrl`. Throws, before any request, when there is no `baseUrl` to address.
+    func requireURL(forPath path: String) throws -> URL {
+        guard let baseUrl else {
+            let resource = path.split(separator: "?", maxSplits: 1).first.map(String.init) ?? path
+            throw ThunderIDConfig.missingBaseUrl(for: "a request to `\(resource)`")
+        }
+        guard let url = URL(string: baseUrl + path) else {
+            throw ThunderIDError(code: .invalidConfiguration, message: "Invalid URL: \(baseUrl)\(path)")
+        }
+        return url
     }
 
     func setAccessTokenProvider(_ provider: @escaping () async throws -> String) {
@@ -75,10 +91,7 @@ final class HTTPClient {
     /// can carry a credential (a code, a refresh token, a subject token). These are the SDK's own token
     /// requests, so the request observer never sees them.
     func postForm<T: Decodable>(path: String, form: [(String, String)]) async throws -> T {
-        guard let url = URL(string: baseUrl + path) else {
-            throw ThunderIDError(code: .invalidConfiguration, message: "Invalid URL: \(baseUrl)\(path)")
-        }
-        return try await postForm(url: url, form: form)
+        try await postForm(url: try requireURL(forPath: path), form: form)
     }
 
     /// ``postForm(path:form:)`` to an absolute URL, such as the token endpoint the server's metadata advertises.
@@ -111,11 +124,6 @@ final class HTTPClient {
     func delete(path: String, requiresAuth: Bool = true) async throws {
         let request = try await buildRequest(method: "DELETE", path: path, body: nil, requiresAuth: requiresAuth)
         let _: EmptyResponse = try await perform(request)
-    }
-
-    /// Resolves `path` against `baseUrl`, for callers that build absolute URLs themselves.
-    func url(forPath path: String) -> URL? {
-        URL(string: baseUrl + path)
     }
 
     /// Sends an authenticated request to an absolute URL, which may live on a different host from `baseUrl`.
@@ -175,12 +183,9 @@ final class HTTPClient {
     private func buildRequest(
         method: String, path: String, body: [String: Any]?, requiresAuth: Bool, isSensitive: Bool = false
     ) async throws -> URLRequest {
-        guard let url = URL(string: baseUrl + path) else {
-            throw ThunderIDError(code: .invalidConfiguration, message: "Invalid URL: \(baseUrl)\(path)")
-        }
-        return try await buildRequest(
+        try await buildRequest(
             method: method,
-            url: url,
+            url: try requireURL(forPath: path),
             body: body,
             requiresAuth: requiresAuth,
             isSensitive: isSensitive
