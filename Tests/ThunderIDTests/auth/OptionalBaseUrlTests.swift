@@ -13,6 +13,13 @@ final class OptionalBaseUrlTests: OAuthTestCase {
     private var wellKnown: String { "https://idp.example.com" + wellKnownPath }
     private let signingKey = TestSigningKey()
 
+    /// The requests this suite's clients sent. `StubBackend` is shared by every suite, and a client that signs
+    /// in on a backend (`https://app.example.com` in the backend suites) reads and polls its session in a
+    /// task that can outlive its own test, so one of those requests can be recorded while a test here runs.
+    private var requests: [StubBackend.Recorded] {
+        StubBackend.requests.filter { $0.request.url?.host != "app.example.com" }
+    }
+
     private func makeProviderClient(
         endpoints: ThunderIDEndpoints? = nil,
         telemetry: TelemetryConfig? = nil
@@ -81,7 +88,7 @@ final class OptionalBaseUrlTests: OAuthTestCase {
                 )
             }
         }
-        XCTAssertTrue(StubBackend.requests.isEmpty)
+        XCTAssertTrue(requests.isEmpty)
     }
 
     func testABaseUrlThatIsSetMustStillUseHttps() async {
@@ -117,7 +124,7 @@ final class OptionalBaseUrlTests: OAuthTestCase {
                 session: StubBackend.makeSession()
             )
         }
-        XCTAssertTrue(StubBackend.requests.isEmpty)
+        XCTAssertTrue(requests.isEmpty)
     }
 
     // MARK: - Redirect sign-in
@@ -125,7 +132,7 @@ final class OptionalBaseUrlTests: OAuthTestCase {
     /// AC4.6c: no `baseUrl` and an HTTPS `endpoints.wellKnown`.
     func testTheSignInUsesTheEndpointsTheDocumentAdvertises() async throws {
         try await makeProviderClient()
-        XCTAssertTrue(StubBackend.requests.isEmpty)
+        XCTAssertTrue(requests.isEmpty)
         StubBackend.reply(wellKnownPath, metadata())
         let idToken = signingKey.idToken([
             "iss": issuer,
@@ -159,7 +166,7 @@ final class OptionalBaseUrlTests: OAuthTestCase {
         _ = try await client.signOut()
 
         XCTAssertEqual(form(StubBackend.requests(to: "/acme/revoke").first)["token"], "r1")
-        let hosts = Set(StubBackend.requests.compactMap { $0.request.url?.host })
+        let hosts = Set(requests.compactMap { $0.request.url?.host })
         XCTAssertEqual(hosts, ["idp.example.com", "login.example.com"])
     }
 
@@ -190,7 +197,7 @@ final class OptionalBaseUrlTests: OAuthTestCase {
         await assertThrows(.serverError, naming: [wellKnown, "baseUrl"]) {
             _ = try await self.client.signInURL()
         }
-        XCTAssertEqual(StubBackend.requests.map(\.path), [wellKnownPath])
+        XCTAssertEqual(requests.map(\.path), [wellKnownPath])
     }
 
     func testADocumentThatCannotBeReadFailsTheCodeExchangeWithoutATokenRequest() async throws {
@@ -204,7 +211,7 @@ final class OptionalBaseUrlTests: OAuthTestCase {
         await assertThrows(.serverError, naming: [wellKnown]) {
             _ = try await self.client.handleRedirectCallback(url: URL(string: "myapp://callback?code=c1")!)
         }
-        XCTAssertTrue(StubBackend.requests.allSatisfy { $0.path == self.wellKnownPath })
+        XCTAssertTrue(requests.allSatisfy { $0.path == self.wellKnownPath })
     }
 
     func testAnEndpointTheDocumentLeavesOutIsNotDerived() async throws {
@@ -215,7 +222,7 @@ final class OptionalBaseUrlTests: OAuthTestCase {
         await assertThrows(.endpointNotAdvertised, naming: [wellKnown, "/oauth2/token"]) {
             _ = try await self.client.handleRedirectCallback(url: URL(string: "myapp://callback?code=c1")!)
         }
-        XCTAssertEqual(StubBackend.requests.map(\.path), [wellKnownPath])
+        XCTAssertEqual(requests.map(\.path), [wellKnownPath])
     }
 
     func testTheSynchronousSignInUrlNeedsTheDocumentReadFirst() async throws {
@@ -224,7 +231,7 @@ final class OptionalBaseUrlTests: OAuthTestCase {
         await assertThrows(.unsupportedOperation, naming: [wellKnown, "signInURL(options:)"]) {
             _ = try self.client.buildSignInURL()
         }
-        XCTAssertTrue(StubBackend.requests.isEmpty)
+        XCTAssertTrue(requests.isEmpty)
 
         StubBackend.reply(wellKnownPath, metadata())
         _ = try await client.signInURL()
@@ -277,7 +284,7 @@ final class OptionalBaseUrlTests: OAuthTestCase {
                 XCTAssertTrue(thrown?.message.contains("baseUrl") == true, "\(name): \(error)")
             }
         }
-        XCTAssertTrue(StubBackend.requests.isEmpty)
+        XCTAssertTrue(requests.isEmpty)
     }
 
     func testAManagementCollectionWithItsOwnUrlNeedsNoBaseUrl() async throws {
