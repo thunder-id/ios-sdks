@@ -1,3 +1,12 @@
+## 1.19.0
+
+### ✨ Improvements
+* Name nested collection pages, add singular words, the event page and a default filter by @bhagyasakalanka in https://github.com/thunder-id/ios-sdks/pull/63
+* Make baseUrl optional when the discovery URL is configured by @brionmario in https://github.com/thunder-id/ios-sdks/pull/67
+
+
+**Full Changelog**: https://github.com/thunder-id/ios-sdks/compare/1.18.0...1.19.0
+
 ## 1.18.0
 
 ### 🚀 Features
