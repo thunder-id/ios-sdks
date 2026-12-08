@@ -1,3 +1,11 @@
+## 1.20.0
+
+### 🚀 Features
+* Send a credential reset link from UserDetails by @PasinduYeshan in https://github.com/thunder-id/ios-sdks/pull/68
+
+
+**Full Changelog**: https://github.com/thunder-id/ios-sdks/compare/1.19.0...1.20.0
+
 ## 1.19.0
 
 ### ✨ Improvements
