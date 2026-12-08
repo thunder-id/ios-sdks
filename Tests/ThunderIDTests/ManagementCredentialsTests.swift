@@ -66,15 +66,15 @@ final class ManagementCredentialsTests: XCTestCase {
             handle: "pid",
             ouId: "ou-1",
             vct: "v",
+            trustedIssuers: ["vci-1"],
             mandatoryClaims: ["given_name"],
-            claimValues: ["country": ["LK"]],
-            enforceTrustedIssuer: true
+            claimValues: ["country": ["LK"]]
         )
 
         server.resource = #"[{"id":"p-1","handle":"pid","ouId":"ou-1","vct":"v","format":"dc+sd-jwt"}]"#
         let list = try await api.list()
         server.resource = #"{"id":"p-1","handle":"pid","ouId":"ou-1","vct":"v","format":"dc+sd-jwt","#
-            + #""mandatoryClaims":["given_name"],"claimValues":{"country":["LK"]},"enforceTrustedIssuer":true}"#
+            + #""mandatoryClaims":["given_name"],"claimValues":{"country":["LK"]},"trustedIssuers":["vci-1"],"canSignIn":true}"#
         let fetched = try await api.get(id: "p-1")
         _ = try await api.create(request)
         _ = try await api.update(id: "p-1", request)
@@ -82,7 +82,9 @@ final class ManagementCredentialsTests: XCTestCase {
 
         XCTAssertEqual(list.first?.format, "dc+sd-jwt")
         XCTAssertEqual(fetched.claimValues, ["country": ["LK"]])
-        XCTAssertEqual(fetched.enforceTrustedIssuer, true)
+        XCTAssertEqual(fetched.trustedIssuers, ["vci-1"])
+        XCTAssertEqual(fetched.canSignIn, true)
+        XCTAssertNil(list.first?.trustedIssuers)
         XCTAssertEqual(server.calls, [
             "GET \(base)/openid4vp/presentation-definitions",
             "GET \(base)/openid4vp/presentation-definitions/p-1",
@@ -92,7 +94,7 @@ final class ManagementCredentialsTests: XCTestCase {
         ])
         let body: NSDictionary = [
             "handle": "pid", "ouId": "ou-1", "vct": "v", "mandatoryClaims": ["given_name"],
-            "claimValues": ["country": ["LK"]], "enforceTrustedIssuer": true
+            "claimValues": ["country": ["LK"]], "trustedIssuers": ["vci-1"]
         ]
         XCTAssertEqual(json(server.requests[2]), body)
         XCTAssertEqual(json(server.requests[3]), body)

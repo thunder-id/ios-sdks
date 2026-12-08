@@ -22,8 +22,11 @@ public struct PresentationDefinition: Codable, Equatable {
     public let optionalClaims: [String]?
     /// The values each claim must hold, by claim name.
     public let claimValues: [String: [String]]?
-    public let enforceTrustedIssuer: Bool?
-    public let trustedAuthorities: [String]?
+    /// The IDs of the `vc-issuer` connections the definition trusts.
+    public let trustedIssuers: [String]?
+    /// Whether holders can sign in with the definition: every trusted issuer shares one subject claim
+    /// and that claim is mandatory. The server computes it on every read.
+    public let canSignIn: Bool?
 }
 
 /// The payload used to create or replace a presentation definition.
@@ -31,6 +34,9 @@ public struct PresentationDefinitionRequest: Codable, Equatable {
     public var handle: String
     public var ouId: String
     public var vct: String
+    /// The IDs of the `vc-issuer` connections the definition trusts, 1 to 10. A presented credential is
+    /// matched to one of them by its issuer, and the list replaces the stored one.
+    public var trustedIssuers: [String]
     public var name: String?
     public var description: String?
     /// The credential format. The server uses `dc+sd-jwt` when it is `nil`.
@@ -39,26 +45,24 @@ public struct PresentationDefinitionRequest: Codable, Equatable {
     public var mandatoryClaims: [String]?
     public var optionalClaims: [String]?
     public var claimValues: [String: [String]]?
-    public var enforceTrustedIssuer: Bool?
-    public var trustedAuthorities: [String]?
 
     public init(
         handle: String,
         ouId: String,
         vct: String,
+        trustedIssuers: [String],
         name: String? = nil,
         description: String? = nil,
         format: String? = nil,
         requestedClaims: [String]? = nil,
         mandatoryClaims: [String]? = nil,
         optionalClaims: [String]? = nil,
-        claimValues: [String: [String]]? = nil,
-        enforceTrustedIssuer: Bool? = nil,
-        trustedAuthorities: [String]? = nil
+        claimValues: [String: [String]]? = nil
     ) {
         self.handle = handle
         self.ouId = ouId
         self.vct = vct
+        self.trustedIssuers = trustedIssuers
         self.name = name
         self.description = description
         self.format = format
@@ -66,7 +70,5 @@ public struct PresentationDefinitionRequest: Codable, Equatable {
         self.mandatoryClaims = mandatoryClaims
         self.optionalClaims = optionalClaims
         self.claimValues = claimValues
-        self.enforceTrustedIssuer = enforceTrustedIssuer
-        self.trustedAuthorities = trustedAuthorities
     }
 }

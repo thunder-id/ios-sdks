@@ -12,8 +12,8 @@ public struct ConnectionsAPI {
 
     /// Returns a page of every connection.
     /// - Parameters:
-    ///   - category: Only connections of this category, such as `identity-provider`, `sms-provider`,
-    ///     `authorization-pdp`, `email-provider` or `http`.
+    ///   - category: Only connections of this category, such as `identity-provider`,
+    ///     `credential-issuer`, `sms-provider`, `authorization-pdp`, `email-provider` or `http`.
     ///   - ouId: Lists the connections this organization unit owns, followed by the ones shared into it,
     ///     instead of every connection the caller can see.
     public func list(
