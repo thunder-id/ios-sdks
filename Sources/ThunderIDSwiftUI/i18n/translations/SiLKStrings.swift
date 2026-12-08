@@ -162,6 +162,17 @@ enum SiLKStrings {
         "admin.users.details.verification.sent": "සත්‍යාපන සබැඳිය {destination} වෙත යවන ලදී.",
         "admin.users.details.verification.sent_generic": "සත්‍යාපන සබැඳිය යවන ලදී.",
         "admin.users.details.verification.error": "සත්‍යාපන සබැඳිය යැවිය නොහැකි විය. නැවත උත්සාහ කරන්න.",
+        "admin.users.details.credentials": "අක්තපත්‍ර",
+        "admin.users.details.credentials.reset": "යළි සැකසීමේ සබැඳිය යවන්න",
+        "admin.users.details.credentials.reset_confirm":
+            "නව {credential} එකක් සැකසීමට {name} වෙත සබැඳියක් යවන්නද? සබැඳිය යැවූ විගස වත්මන් {credential} ක්‍රියා " +
+            "නොකරයි.",
+        "admin.users.details.credentials.sent":
+            "යළි සැකසීමේ සබැඳිය යවන ලදී. පරිශීලකයා නව එකක් සකසන තුරු {credential} ක්‍රියා නොකරයි.",
+        "admin.users.details.credentials.error": "යළි සැකසීමේ සබැඳිය යැවිය නොහැකි විය. කරුණාකර නැවත උත්සාහ කරන්න.",
+        "admin.users.details.credentials.held":
+            "ගිණුම අත්හිටුවා ඇති හෝ කල් ඉකුත් වී ඇති විට යළි සැකසීමේ සබැඳියක් යැවිය නොහැක.",
+        "admin.users.details.credentials.load_error": "අක්තපත්‍ර යළි සැකසීමේ සැකසුම් පූරණය කළ නොහැකි විය.",
         "admin.users.details.edit.error": "පරිශීලකයා සුරැකිය නොහැකි විය. නැවත උත්සාහ කරන්න.",
         "admin.groups.list.title": "කණ්ඩායම්",
         "admin.groups.list.columns.name": "නම",

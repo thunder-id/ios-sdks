@@ -164,6 +164,20 @@ enum FrFRStrings {
         "admin.users.details.verification.sent": "Lien de vérification envoyé à {destination}.",
         "admin.users.details.verification.sent_generic": "Lien de vérification envoyé.",
         "admin.users.details.verification.error": "Impossible d'envoyer le lien de vérification. Veuillez réessayer.",
+        "admin.users.details.credentials": "Identifiants",
+        "admin.users.details.credentials.reset": "Envoyer un lien de réinitialisation",
+        "admin.users.details.credentials.reset_confirm":
+            "Envoyer à {name} un lien de réinitialisation pour « {credential} » ? La valeur actuelle cesse de " +
+            "fonctionner dès l'envoi du lien.",
+        "admin.users.details.credentials.sent":
+            "Lien de réinitialisation envoyé pour « {credential} ». La valeur actuelle ne fonctionne plus tant que " +
+            "l'utilisateur n'en a pas défini une nouvelle.",
+        "admin.users.details.credentials.error":
+            "Impossible d'envoyer le lien de réinitialisation. Veuillez réessayer.",
+        "admin.users.details.credentials.held":
+            "Aucun lien de réinitialisation ne peut être envoyé tant que le compte est suspendu ou expiré.",
+        "admin.users.details.credentials.load_error":
+            "Les paramètres de réinitialisation des identifiants n'ont pas pu être chargés.",
         "admin.users.details.edit.error": "Impossible d'enregistrer l'utilisateur. Veuillez réessayer.",
         "admin.groups.list.title": "Groupes",
         "admin.groups.list.columns.name": "Nom",

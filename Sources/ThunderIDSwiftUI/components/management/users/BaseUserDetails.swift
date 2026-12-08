@@ -25,7 +25,9 @@ func stringifyManagedAttribute(_ value: AnyCodable) -> String {
 /// when `onLifecycleAction` is set; they change only runtime state, so they apply to read-only users
 /// too. Suspending and unsuspending ask for confirmation first, and a suspension takes an optional
 /// operator note. With `onSendVerification`, a user's unverified email offers a verification link; the
-/// status shows only when the server reports the user's verified attributes.
+/// status shows only when the server reports the user's verified attributes. With `onSendCredentialReset`,
+/// each name in `resettableCredentials` offers a reset link in a Credentials panel; each send asks for
+/// confirmation first, and the action is disabled while the account is suspended or expired.
 public struct BaseUserDetails<Content: View>: View {
     @EnvironmentObject private var i18n: ThunderIDI18n
     let user: ManagedUser?
@@ -44,6 +46,10 @@ public struct BaseUserDetails<Content: View>: View {
     let isSendingVerification: Bool
     let sentVerification: UserAttributeVerificationResult?
     let onSendVerification: ((String) -> Void)?
+    let resettableCredentials: [String]
+    let isSendingCredentialReset: Bool
+    let sentCredentialReset: String?
+    let onSendCredentialReset: ((String) -> Void)?
     let actions: AnyView?
 
     @State private var draft: [String: String]?
@@ -68,6 +74,10 @@ public struct BaseUserDetails<Content: View>: View {
         isSendingVerification: Bool = false,
         sentVerification: UserAttributeVerificationResult? = nil,
         onSendVerification: ((String) -> Void)? = nil,
+        resettableCredentials: [String] = [],
+        isSendingCredentialReset: Bool = false,
+        sentCredentialReset: String? = nil,
+        onSendCredentialReset: ((String) -> Void)? = nil,
         actions: AnyView? = nil,
         renderContent: ((UserDetailsState) -> Content)?
     ) {
@@ -87,12 +97,17 @@ public struct BaseUserDetails<Content: View>: View {
         self.isSendingVerification = isSendingVerification
         self.sentVerification = sentVerification
         self.onSendVerification = onSendVerification
+        self.resettableCredentials = resettableCredentials
+        self.isSendingCredentialReset = isSendingCredentialReset
+        self.sentCredentialReset = sentCredentialReset
+        self.onSendCredentialReset = onSendCredentialReset
         self.actions = actions
         self.content = renderContent
     }
 
     /// - Parameter content: Renders custom UI in place of the default view, from the user, their visible attributes
-    ///   and groups, their verification status, the loading and error state, and the allowed actions.
+    ///   and groups, their verification status, the credentials a reset link can be sent for, the loading and
+    ///   error state, and the allowed actions.
     public init(
         user: ManagedUser?,
         groups: [MembershipGroup] = [],
@@ -110,6 +125,10 @@ public struct BaseUserDetails<Content: View>: View {
         isSendingVerification: Bool = false,
         sentVerification: UserAttributeVerificationResult? = nil,
         onSendVerification: ((String) -> Void)? = nil,
+        resettableCredentials: [String] = [],
+        isSendingCredentialReset: Bool = false,
+        sentCredentialReset: String? = nil,
+        onSendCredentialReset: ((String) -> Void)? = nil,
         actions: AnyView? = nil,
         @ViewBuilder content: @escaping (UserDetailsState) -> Content
     ) {
@@ -130,6 +149,10 @@ public struct BaseUserDetails<Content: View>: View {
             isSendingVerification: isSendingVerification,
             sentVerification: sentVerification,
             onSendVerification: onSendVerification,
+            resettableCredentials: resettableCredentials,
+            isSendingCredentialReset: isSendingCredentialReset,
+            sentCredentialReset: sentCredentialReset,
+            onSendCredentialReset: onSendCredentialReset,
             actions: actions,
             renderContent: content
         )
@@ -164,7 +187,12 @@ public struct BaseUserDetails<Content: View>: View {
             sendableAttributes: sendableAttributes,
             onSendVerification: sendAction,
             isSendingVerification: isSendingVerification,
-            sentVerification: sentVerification
+            sentVerification: sentVerification,
+            resettableCredentials: offeredCredentials,
+            credentialResetHeld: AdminCredentialReset.isHeld(user?.status?.value),
+            onSendCredentialReset: credentialResetAction,
+            isSendingCredentialReset: isSendingCredentialReset,
+            sentCredentialReset: sentCredentialReset
         )
     }
 
@@ -190,11 +218,31 @@ public struct BaseUserDetails<Content: View>: View {
 
     private var sendAction: ((String) -> Void)? {
         let eligible = sendableAttributes
-        guard !eligible.isEmpty, !isUpdating, !isSendingVerification, let onSendVerification else { return nil }
+        guard !eligible.isEmpty, !isBusy, let onSendVerification else { return nil }
         return { name in
             guard eligible.contains(name) else { return }
             sendingAttribute = name
             onSendVerification(name)
+        }
+    }
+
+    /// Whether a save, send, lifecycle action or deletion is in flight, so no other one may start.
+    private var isBusy: Bool {
+        isUpdating || isSendingVerification || isSendingCredentialReset || isRunningLifecycleAction || isDeleting
+    }
+
+    private var offeredCredentials: [String] {
+        guard let user, user.isReadOnly != true, onSendCredentialReset != nil else { return [] }
+        return resettableCredentials
+    }
+
+    private var credentialResetAction: ((String) -> Void)? {
+        let offered = offeredCredentials
+        guard !offered.isEmpty, !AdminCredentialReset.isHeld(user?.status?.value), !isBusy,
+              let onSendCredentialReset else { return nil }
+        return { name in
+            guard offered.contains(name) else { return }
+            onSendCredentialReset(name)
         }
     }
 
@@ -225,14 +273,7 @@ public struct BaseUserDetails<Content: View>: View {
             description: i18n.resolve("admin.users.details.subtitle", ["type": user.type]),
             actions: { headerActions(user, name: name) },
             content: {
-                if let error {
-                    AdminErrorBanner(message: error)
-                } else if let sentVerification, sentVerification.emailSent == false {
-                    AdminErrorBanner(message: i18n.resolve("admin.users.details.verification.error"))
-                } else if let sentVerification {
-                    AdminSuccessNotice(message: i18n.verificationSentMessage(sentVerification))
-                        .accessibilityIdentifier("admin-user-details-verification-sent")
-                }
+                notices
                 HStack(spacing: 12) {
                     AdminAvatar(name: name, size: 48)
                     Text(user.ouHandle ?? user.ouId).foregroundColor(.secondary)
@@ -250,6 +291,16 @@ public struct BaseUserDetails<Content: View>: View {
                         emptyText: i18n.resolve("admin.users.details.no_groups"),
                         items: groups.map { ($0.id, $0.name) }
                     )
+                }
+                if !offeredCredentials.isEmpty {
+                    UserCredentialResetPanel(
+                        i18n: i18n,
+                        userName: name,
+                        credentials: offeredCredentials,
+                        isHeld: AdminCredentialReset.isHeld(user.status?.value),
+                        isSending: isSendingCredentialReset,
+                        isBusy: isBusy
+                    ) { credentialResetAction?($0) }
                 }
             }
         )
@@ -281,20 +332,39 @@ public struct BaseUserDetails<Content: View>: View {
             }
         }
     }
+}
 
-    private func editAction(_ user: ManagedUser, editable: [(String, String)]) -> AnyView? {
+private extension BaseUserDetails {
+    @ViewBuilder
+    var notices: some View {
+        if let error {
+            AdminErrorBanner(message: error)
+        } else if let sentVerification, sentVerification.emailSent == false {
+            AdminErrorBanner(message: i18n.resolve("admin.users.details.verification.error"))
+        } else if let sentVerification {
+            AdminSuccessNotice(message: i18n.verificationSentMessage(sentVerification))
+                .accessibilityIdentifier("admin-user-details-verification-sent")
+        } else if let sentCredentialReset {
+            AdminSuccessNotice(
+                message: i18n.resolve("admin.users.details.credentials.sent", ["credential": sentCredentialReset])
+            )
+            .accessibilityIdentifier("admin-user-details-credential-reset-sent")
+        }
+    }
+
+    func editAction(_ user: ManagedUser, editable: [(String, String)]) -> AnyView? {
         guard onUpdate != nil, user.isReadOnly != true, draft == nil, !editable.isEmpty else { return nil }
         return AnyView(
             Button(i18n.resolve("admin.users.details.edit.action")) {
                 draft = Dictionary(uniqueKeysWithValues: editable)
             }
-            .disabled(isSendingVerification || isUpdating)
+            .disabled(isBusy)
             .accessibilityIdentifier("admin-user-details-edit")
         )
     }
 
     @ViewBuilder
-    private func attributeContent(_ user: ManagedUser, attributes: [(key: String, value: AnyCodable)]) -> some View {
+    func attributeContent(_ user: ManagedUser, attributes: [(key: String, value: AnyCodable)]) -> some View {
         if let draft {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(draft.keys.sorted(), id: \.self) { name in
@@ -308,7 +378,7 @@ public struct BaseUserDetails<Content: View>: View {
                     i18n: i18n,
                     submitLabel: i18n.resolve("admin.users.details.edit.save"),
                     isSubmitting: isUpdating,
-                    canSubmit: true,
+                    canSubmit: !isBusy,
                     onCancel: { self.draft = nil },
                     onSubmit: {
                         let edited = draft.mapValues { AnyCodable($0) }
@@ -338,14 +408,14 @@ public struct BaseUserDetails<Content: View>: View {
         }
     }
 
-    private func verifiableRow(_ user: ManagedUser, name: String, value: String) -> some View {
+    func verifiableRow(_ user: ManagedUser, name: String, value: String) -> some View {
         UserAttributeVerificationRow(
             i18n: i18n,
             name: name,
             value: value,
             isVerified: user.verifiedAttributes?[name] != nil,
             isSending: isSendingVerification && sendingAttribute == name,
-            isUpdating: isUpdating || isSendingVerification,
+            isUpdating: isBusy,
             onSend: sendableAttributes.contains(name) ? { sendAction?(name) } : nil
         )
     }
@@ -369,6 +439,10 @@ public extension BaseUserDetails where Content == EmptyView {
         isSendingVerification: Bool = false,
         sentVerification: UserAttributeVerificationResult? = nil,
         onSendVerification: ((String) -> Void)? = nil,
+        resettableCredentials: [String] = [],
+        isSendingCredentialReset: Bool = false,
+        sentCredentialReset: String? = nil,
+        onSendCredentialReset: ((String) -> Void)? = nil,
         actions: AnyView? = nil
     ) {
         self.init(
@@ -388,6 +462,10 @@ public extension BaseUserDetails where Content == EmptyView {
             isSendingVerification: isSendingVerification,
             sentVerification: sentVerification,
             onSendVerification: onSendVerification,
+            resettableCredentials: resettableCredentials,
+            isSendingCredentialReset: isSendingCredentialReset,
+            sentCredentialReset: sentCredentialReset,
+            onSendCredentialReset: onSendCredentialReset,
             actions: actions,
             renderContent: nil
         )

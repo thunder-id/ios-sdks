@@ -19,6 +19,7 @@ public enum AdministrationMode: String, Codable, CaseIterable {
 public enum AdministrationFlowConfigKey: String, Codable, CaseIterable {
     case actionDeletion = "actionDeletionFlow"
     case adminAttributeVerification = "adminAttributeVerificationFlow"
+    case adminUserCredentialReset = "adminUserCredentialResetFlow"
     case agentSuspend = "agentSuspendFlow"
     case agentUnlock = "agentUnlockFlow"
     case agentUnsuspend = "agentUnsuspendFlow"
@@ -43,6 +44,7 @@ public enum AdministrationFlowInput {
     public static let action = "targetActionId"
     public static let application = "targetApplicationId"
     public static let assignee = "targetAssigneeId"
+    public static let credential = "credential"
     public static let group = "targetGroupId"
     public static let member = "targetMemberId"
     public static let operatorNote = "operatorNote"

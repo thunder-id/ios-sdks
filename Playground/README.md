@@ -46,6 +46,9 @@ The app has four tabs:
   renders the connected view against the management API with the signed-in user's token. Live
   create stories create real records. `UserDetails` also has Verification link sent and Email verified
   stories; with `attributeVerification` on, its Live story sends the user a real verification link.
+  It also has a Reset link sent story; with `credentialReset` on (the default in its Live and
+  custom Live stories), confirming a reset sends the user a real link, and their current credential
+  stops working at once.
 - **Session**: the signed-in user, an access token countdown, refresh and sign out, and tabs for
   the tokens (reveal and copy), the decoded claims, the granted permissions and recent events.
   Permissions lists what `GrantedPermissions` reads from the token, probes the management

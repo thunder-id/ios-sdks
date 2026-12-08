@@ -52,6 +52,7 @@ struct CustomRenderPreview: View {
                     deletable: true,
                     lifecycleActions: true,
                     attributeVerification: true,
+                    credentialReset: true,
                     onDeleted: { onEvent("onDeleted") },
                     content: { UserCard(details: $0) }
                 )
@@ -65,6 +66,8 @@ struct CustomRenderPreview: View {
                 lifecycleActions: AdminSamples.lifecycleActions(.user, status: AdminSamples.users.first?.status?.value),
                 onLifecycleAction: { action, _ in onEvent("onLifecycleAction: \(action.rawValue)") },
                 onSendVerification: { onEvent("onSendVerification: \($0)") },
+                resettableCredentials: AdminSamples.resettableCredentials,
+                onSendCredentialReset: { onEvent("onSendCredentialReset: \($0)") },
                 content: { UserCard(details: $0) }
             )
         }
@@ -202,6 +205,7 @@ private struct GroupForm: View {
 /// The user details state drawn as a profile card.
 private struct UserCard: View {
     let details: UserDetailsState
+    @State private var resetCredential: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -226,6 +230,17 @@ private struct UserCard: View {
                     Text("Link sent to \(sent.maskedDestination ?? "the user")")
                         .font(.system(size: 13))
                         .foregroundColor(.green)
+                }
+                if let credential = details.sentCredentialReset {
+                    Text("Reset link sent for \(credential)")
+                        .font(.system(size: 13))
+                        .foregroundColor(.green)
+                }
+                resetButtons
+                if let error = details.error {
+                    Text(error)
+                        .font(.system(size: 13))
+                        .foregroundColor(.red)
                 }
                 ForEach(details.verifiableAttributes, id: \.self) { name in
                     let verified = details.verifiedAttributes?[name] != nil
@@ -403,6 +418,30 @@ private struct StepPart {
             case let type? where type.hasSuffix("_INPUT"):
                 return [StepPart(id: component.ref ?? component.id ?? "", kind: .field, label: component.label)]
             default: return []
+            }
+        }
+    }
+}
+
+private extension UserCard {
+    /// One reset button per credential. The current value stops working once the link is sent, so each
+    /// asks the operator first.
+    @ViewBuilder var resetButtons: some View {
+        if let send = details.onSendCredentialReset {
+            HStack {
+                ForEach(details.resettableCredentials, id: \.self) { name in
+                    Button("Reset \(name)") { resetCredential = name }
+                        .disabled(details.isSendingCredentialReset)
+                }
+            }
+            .confirmationDialog(
+                "Send a reset link? The current value stops working once it is sent.",
+                isPresented: Binding(get: { resetCredential != nil }, set: { if !$0 { resetCredential = nil } }),
+                titleVisibility: .visible
+            ) {
+                Button("Send reset link") {
+                    if let name = resetCredential { send(name) }
+                }
             }
         }
     }

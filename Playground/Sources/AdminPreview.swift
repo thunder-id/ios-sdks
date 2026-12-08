@@ -94,7 +94,8 @@ private struct IdentityAdminPreview: View {
                 deletable: deletable,
                 administrationMode: values.administrationMode,
                 lifecycleActions: lifecycle,
-                attributeVerification: values.flag("attributeVerification")
+                attributeVerification: values.flag("attributeVerification"),
+                credentialReset: values.flag("credentialReset")
             ) { onEvent("onDeleted") }
         } else {
             let user = values.isSampleLoading
@@ -113,6 +114,11 @@ private struct IdentityAdminPreview: View {
                 sentVerification: values.flag("linkSent") ? AdminSamples.sentVerification : nil,
                 onSendVerification: values.flag("attributeVerification")
                     ? { onEvent("onSendVerification: \($0)") }
+                    : nil,
+                resettableCredentials: AdminSamples.resettableCredentials,
+                sentCredentialReset: values.flag("resetLinkSent") ? "password" : nil,
+                onSendCredentialReset: values.flag("credentialReset")
+                    ? { onEvent("onSendCredentialReset: \($0)") }
                     : nil
             )
         }

@@ -149,6 +149,29 @@ final class AdministrationFlowStateTests: XCTestCase {
         XCTAssertEqual(flows, [:])
     }
 
+    func testReadsTheConfiguredCredentialResetHandleOnly() async throws {
+        let server = FlowServer(
+            configured: ["adminUserCredentialResetFlow": "reset-credential", "adminAttributeVerificationFlow": "v"],
+            resource: "{}"
+        )
+        let state = try await makeState(serving: server)
+
+        let flows = await state.adminCredentialResetFlowQuery().refetch()
+
+        XCTAssertEqual(flows, [.adminUserCredentialReset: "reset-credential"])
+        XCTAssertEqual(MockURLProtocol.requestCount(forPath: "/server-config/flow"), 1)
+        XCTAssertEqual(MockURLProtocol.requestCount(forPath: "/flow/execute"), 0)
+    }
+
+    func testReadsNoCredentialResetHandleWhenTheServerSetsNone() async throws {
+        let server = FlowServer(configured: ["adminAttributeVerificationFlow": "v"], resource: "{}")
+        let state = try await makeState(serving: server)
+
+        let flows = await state.adminCredentialResetFlowQuery().refetch()
+
+        XCTAssertEqual(flows, [:])
+    }
+
     func testRunsAnActionThroughItsFlowAndRefetchesTheUser() async throws {
         let server = FlowServer(
             configured: ["userSuspendFlow": "suspend-user"],

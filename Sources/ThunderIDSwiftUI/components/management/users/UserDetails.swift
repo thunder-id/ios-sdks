@@ -14,7 +14,10 @@ import ThunderID
 /// verify an unverified email, through the server's administrator-initiated verification flow; it is off
 /// by default and needs `baseUrl` and the root `system` permission. The flow is the handle the server
 /// names under `adminAttributeVerificationFlow` in its `flow` configuration, and the action is offered
-/// only when that handle is set.
+/// only when that handle is set. Set `credentialReset` to let them send the user a link to set a new
+/// value for a text credential, such as a password, through the flow the server names under
+/// `adminUserCredentialResetFlow`; it is off by default, needs `baseUrl` and permission to update the
+/// user, and asks for confirmation first, since the current value stops working once the link is sent.
 public struct UserDetails<Content: View>: View {
     @EnvironmentObject private var thunderState: ThunderIDState
     let userId: String
@@ -23,6 +26,7 @@ public struct UserDetails<Content: View>: View {
     let administrationMode: AdministrationMode
     let lifecycleActions: Bool
     let attributeVerification: Bool
+    let credentialReset: Bool
     let hiddenAttributes: Set<String>
     let onDeleted: (() -> Void)?
     let actions: AnyView?
@@ -35,6 +39,7 @@ public struct UserDetails<Content: View>: View {
         administrationMode: AdministrationMode = .native,
         lifecycleActions: Bool = false,
         attributeVerification: Bool = false,
+        credentialReset: Bool = false,
         hiddenAttributes: Set<String> = ["password"],
         onDeleted: (() -> Void)? = nil,
         actions: AnyView? = nil,
@@ -46,6 +51,7 @@ public struct UserDetails<Content: View>: View {
         self.administrationMode = administrationMode
         self.lifecycleActions = lifecycleActions
         self.attributeVerification = attributeVerification
+        self.credentialReset = credentialReset
         self.hiddenAttributes = hiddenAttributes
         self.onDeleted = onDeleted
         self.actions = actions
@@ -57,6 +63,8 @@ public struct UserDetails<Content: View>: View {
     ///   - lifecycleActions: Whether to offer the account lifecycle actions. Off by default.
     ///   - attributeVerification: Whether to offer a verification link for an unverified email, when the
     ///     server configures `adminAttributeVerificationFlow`. Off by default.
+    ///   - credentialReset: Whether to offer a reset link for each text credential in the user's type, when
+    ///     the server configures `adminUserCredentialResetFlow`. Off by default.
     ///   - content: Renders custom UI in place of the default view. See ``BaseUserDetails``.
     public init(
         userId: String,
@@ -65,6 +73,7 @@ public struct UserDetails<Content: View>: View {
         administrationMode: AdministrationMode = .native,
         lifecycleActions: Bool = false,
         attributeVerification: Bool = false,
+        credentialReset: Bool = false,
         hiddenAttributes: Set<String> = ["password"],
         onDeleted: (() -> Void)? = nil,
         actions: AnyView? = nil,
@@ -77,6 +86,7 @@ public struct UserDetails<Content: View>: View {
             administrationMode: administrationMode,
             lifecycleActions: lifecycleActions,
             attributeVerification: attributeVerification,
+            credentialReset: credentialReset,
             hiddenAttributes: hiddenAttributes,
             onDeleted: onDeleted,
             actions: actions,
@@ -97,6 +107,7 @@ public extension UserDetails where Content == EmptyView {
         administrationMode: AdministrationMode = .native,
         lifecycleActions: Bool = false,
         attributeVerification: Bool = false,
+        credentialReset: Bool = false,
         hiddenAttributes: Set<String> = ["password"],
         onDeleted: (() -> Void)? = nil,
         actions: AnyView? = nil
@@ -108,6 +119,7 @@ public extension UserDetails where Content == EmptyView {
             administrationMode: administrationMode,
             lifecycleActions: lifecycleActions,
             attributeVerification: attributeVerification,
+            credentialReset: credentialReset,
             hiddenAttributes: hiddenAttributes,
             onDeleted: onDeleted,
             actions: actions,
@@ -131,6 +143,8 @@ private struct UserDetailsHost<Content: View>: View {
         (id: String, attribute: String), UserAttributeVerificationResult
     >
     @StateObject private var verificationFlow: ResourceQuery<[AdministrationFlowConfigKey: String]>
+    @StateObject private var credentialReset: ResourceMutation<(id: String, credential: String), String>
+    @StateObject private var credentialResetFlow: ResourceQuery<[AdministrationFlowConfigKey: String]>
     let props: UserDetails<Content>
 
     init(state: ThunderIDState, props: UserDetails<Content>) {
@@ -144,6 +158,8 @@ private struct UserDetailsHost<Content: View>: View {
         _lifecycle = StateObject(wrappedValue: state.accountLifecycleMutation(kind: .user))
         _verification = StateObject(wrappedValue: state.sendUserAttributeVerificationMutation())
         _verificationFlow = StateObject(wrappedValue: state.adminAttributeVerificationFlowQuery())
+        _credentialReset = StateObject(wrappedValue: state.sendUserCredentialResetMutation())
+        _credentialResetFlow = StateObject(wrappedValue: state.adminCredentialResetFlowQuery())
         self.props = props
     }
 
@@ -161,11 +177,19 @@ private struct UserDetailsHost<Content: View>: View {
                     verification.error,
                     fallbackKey: "admin.users.details.verification.error"
                 )
+                ?? i18n.managementErrorMessage(
+                    credentialReset.error,
+                    fallbackKey: "admin.users.details.credentials.error"
+                )
                 ?? i18n.managementErrorMessage(lifecycle.error, fallbackKey: "admin.common.lifecycle.error")
                 ?? i18n.managementErrorMessage(lifecycleFlows.error, fallbackKey: "admin.common.lifecycle.load_error")
                 ?? i18n.managementErrorMessage(
-                    verificationFlow.error ?? userTypeError,
+                    verificationFlow.error ?? (props.attributeVerification ? userTypeError : nil),
                     fallbackKey: "admin.users.details.verification.load_error"
+                )
+                ?? i18n.managementErrorMessage(
+                    credentialResetFlow.error ?? (props.credentialReset ? userTypeError : nil),
+                    fallbackKey: "admin.users.details.credentials.load_error"
                 ),
             isDeleting: deletion.isLoading,
             isUpdating: update.isLoading || user.isLoading,
@@ -177,6 +201,10 @@ private struct UserDetailsHost<Content: View>: View {
             isSendingVerification: verification.isLoading,
             sentVerification: verification.data,
             onSendVerification: verificationHandle == nil ? nil : sendVerification,
+            resettableCredentials: resettableCredentials,
+            isSendingCredentialReset: credentialReset.isLoading,
+            sentCredentialReset: credentialReset.data,
+            onSendCredentialReset: credentialResetHandle == nil ? nil : sendCredentialReset,
             actions: props.actions,
             renderContent: props.content
         )
@@ -202,10 +230,17 @@ private struct UserDetailsHost<Content: View>: View {
         .task(id: props.attributeVerification) {
             if props.attributeVerification { await verificationFlow.refetch() }
         }
+        .task(id: props.credentialReset) {
+            if props.credentialReset { await credentialResetFlow.refetch() }
+        }
     }
 
     private var typeHandle: String? {
-        verificationUserTypeHandle(user: user.data, attributeVerification: props.attributeVerification)
+        detailsUserTypeHandle(
+            user: user.data,
+            attributeVerification: props.attributeVerification,
+            credentialReset: props.credentialReset
+        )
     }
 
     private var availableLifecycleActions: [AccountLifecycleAction] {
@@ -223,11 +258,39 @@ private struct UserDetailsHost<Content: View>: View {
         adminVerificationFlowHandle(enabled: props.attributeVerification, configuredFlows: verificationFlow.data)
     }
 
+    /// The configured reset flow handle, or `nil` when the action is off or the server sets none.
+    private var credentialResetHandle: String? {
+        adminCredentialResetFlowHandle(enabled: props.credentialReset, configuredFlows: credentialResetFlow.data)
+    }
+
+    private var resettableCredentials: [String] {
+        guard let user = user.data, userType?.handle == user.type else { return [] }
+        return AdminCredentialReset.resettableCredentials(in: userType?.schema)
+    }
+
+    /// Whether a save, send, lifecycle action or deletion is in flight, so no other one may start.
+    private var isBusy: Bool {
+        update.isLoading || user.isLoading || verification.isLoading || credentialReset.isLoading
+            || lifecycle.isLoading || deletion.isLoading
+    }
+
     private func sendVerification(_ attribute: String) {
         Task {
-            guard !update.isLoading, !user.isLoading, !verification.isLoading else { return }
+            guard !isBusy else { return }
+            update.reset()
+            credentialReset.reset()
             verification.reset()
             await verification.mutate((id: props.userId, attribute: attribute))
+        }
+    }
+
+    private func sendCredentialReset(_ credential: String) {
+        Task {
+            guard !isBusy else { return }
+            update.reset()
+            verification.reset()
+            credentialReset.reset()
+            await credentialReset.mutate((id: props.userId, credential: credential))
         }
     }
 
@@ -243,8 +306,9 @@ private struct UserDetailsHost<Content: View>: View {
         guard let current = user.data else { return }
         let request = UpdateManagedUserRequest(ouId: current.ouId, type: current.type, attributes: attributes)
         Task {
-            guard !update.isLoading, !verification.isLoading else { return }
+            guard !update.isLoading, !verification.isLoading, !credentialReset.isLoading else { return }
             verification.reset()
+            credentialReset.reset()
             await update.mutate((id: props.userId, request: request))
         }
     }
@@ -260,8 +324,21 @@ func adminVerificationFlowHandle(
     return handle
 }
 
-/// The user type to read for verification status, only while the verification action is on.
-func verificationUserTypeHandle(user: ManagedUser?, attributeVerification: Bool) -> String? {
-    guard attributeVerification, let user, user.verifiedAttributes != nil else { return nil }
-    return user.type
+/// The user type to read while verification or credential reset needs its schema.
+func detailsUserTypeHandle(user: ManagedUser?, attributeVerification: Bool, credentialReset: Bool) -> String? {
+    guard let user else { return nil }
+    if credentialReset || (attributeVerification && user.verifiedAttributes != nil) {
+        return user.type
+    }
+    return nil
+}
+
+/// The handle of the administrator-initiated reset flow to send a link through, or `nil` when the action
+/// is off or the server names none.
+func adminCredentialResetFlowHandle(
+    enabled: Bool,
+    configuredFlows: [AdministrationFlowConfigKey: String]?
+) -> String? {
+    guard enabled, let handle = configuredFlows?[.adminUserCredentialReset], !handle.isEmpty else { return nil }
+    return handle
 }

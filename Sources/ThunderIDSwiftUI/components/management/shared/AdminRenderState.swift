@@ -122,6 +122,17 @@ public struct UserDetailsState {
     public let isSendingVerification: Bool
     /// What the last sent verification link reported, such as its masked destination.
     public let sentVerification: UserAttributeVerificationResult?
+    /// The credentials a reset link can be sent for. Empty when sending is not allowed, including for
+    /// read-only users.
+    public let resettableCredentials: [String]
+    /// Whether a reset link cannot be sent now, because the account is suspended or expired.
+    public let credentialResetHeld: Bool
+    /// Sends the user a link to set a new value for the given credential, which stops working once the
+    /// link is sent. Ask for confirmation first. `nil` when sending is not allowed or the reset is held.
+    public let onSendCredentialReset: ((String) -> Void)?
+    public let isSendingCredentialReset: Bool
+    /// The credential the last reset link was sent for.
+    public let sentCredentialReset: String?
 }
 
 /// What ``BaseAgentDetails`` hands its `content` closure.

@@ -110,6 +110,46 @@ final class AdminStateTests: XCTestCase {
         XCTAssertEqual(MockURLProtocol.requestCount(forPath: "/flow/execute"), 1)
     }
 
+    func testSendingAResetLinkReturnsTheCredentialAndRefetchesNothing() async throws {
+        let state = try await makeState()
+        respond(#"{"id":"u-1","ouId":"ou","type":"t","flowStatus":"INCOMPLETE","data":{"additionalData":{"emailSent":"true"}}}"#)
+        let user = state.userQuery(id: "u-1")
+        await user.refetch()
+
+        let result = await state.sendUserCredentialResetMutation(handle: "admin-reset")
+            .mutate((id: "u-1", credential: "password"))
+
+        XCTAssertEqual(result, "password")
+        XCTAssertEqual(MockURLProtocol.requestCount(forPath: "/flow/execute"), 1)
+        XCTAssertEqual(MockURLProtocol.requestCount(forPath: "/server-config/flow"), 0)
+        XCTAssertEqual(MockURLProtocol.requestCount(forPath: "/users/u-1"), 1)
+    }
+
+    func testSendingAResetLinkWithNoHandleReadsItFromConfig() async throws {
+        let state = try await makeState()
+        respond(
+            #"{"flowStatus":"INCOMPLETE","data":{"additionalData":{"emailSent":"true"}},"# +
+            #""merged":{"adminUserCredentialResetFlow":{"defaultHandle":"configured"}}}"#
+        )
+
+        let result = await state.sendUserCredentialResetMutation().mutate((id: "u-1", credential: "password"))
+
+        XCTAssertEqual(result, "password")
+        XCTAssertEqual(MockURLProtocol.requestCount(forPath: "/server-config/flow"), 1)
+        XCTAssertEqual(MockURLProtocol.requestCount(forPath: "/flow/execute"), 1)
+    }
+
+    func testAResetThatSendsNoEmailReportsAnError() async throws {
+        let state = try await makeState()
+        respond(#"{"flowStatus":"INCOMPLETE","data":{"additionalData":{}}}"#)
+        let mutation = state.sendUserCredentialResetMutation(handle: "admin-reset")
+
+        let result = await mutation.mutate((id: "u-1", credential: "password"))
+
+        XCTAssertNil(result)
+        XCTAssertEqual((mutation.error as? ThunderIDError)?.code, .administrationFlowFailed)
+    }
+
     func testFailedMutationReportsItsErrorWithoutThrowing() async throws {
         let state = try await makeState()
         respond(#"{"message":"denied by policy"}"#, status: 403)
