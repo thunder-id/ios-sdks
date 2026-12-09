@@ -1,0 +1,25 @@
+{
+  "title": "ThunderID iOS SDK",
+  "releaseName": "ThunderID iOS SDKs",
+  "repository": "thunder-id/ios-sdks",
+  "tagPrefix": "",
+  "versionFiles": [
+    {
+      "path": "ThunderID.podspec",
+      "pattern": "^(\\s*s\\.version\\s*=\\s*')([^']+)(')"
+    }
+  ],
+  "ignore": [
+    ".github",
+    ".agent",
+    ".claude",
+    ".coderabbit.yaml",
+    ".gitattributes",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "CHANGELOG.md",
+    "Playground",
+    "Samples",
+    "Tests"
+  ]
+}

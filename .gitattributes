@@ -1,0 +1,5 @@
+# Used when sync-next.yml merges main into next, where both branches have released: the version files keep the
+# higher version (.github/scripts/release.mjs merge, set up by the workflow) and CHANGELOG.md keeps both
+# branches' entries. Without the workflow's setup, git merges the version files as usual.
+ThunderID.podspec merge=release-version
+CHANGELOG.md merge=union
