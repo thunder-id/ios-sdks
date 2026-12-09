@@ -9,6 +9,7 @@ enum PtPTStrings {
     static let all: [String: String] = base
         .merging(resources) { current, _ in current }
         .merging(agents) { current, _ in current }
+        .merging(sessions) { current, _ in current }
 
     private static let base: [String: String] = [
         "signIn.button": "Iniciar Sessão",

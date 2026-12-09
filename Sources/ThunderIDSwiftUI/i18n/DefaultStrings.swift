@@ -10,6 +10,7 @@ public enum DefaultStrings {
     public static let all: [String: String] = core
         .merging(AdminDefaultStrings.all) { current, _ in current }
         .merging(PersonalAgentDefaultStrings.all) { current, _ in current }
+        .merging(SessionDefaultStrings.all) { current, _ in current }
 
     /// The locales the SDK ships strings for, the same set the JavaScript SDK ships.
     public static let locales: [String] = [

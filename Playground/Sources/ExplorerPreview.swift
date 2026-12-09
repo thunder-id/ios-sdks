@@ -26,6 +26,8 @@ struct ComponentPreview: View {
         case "Actions": actionPreview
         case "User" where spec.id.hasPrefix("personalAgent"):
             PersonalAgentPreview(id: spec.id, values: values, onEvent: onEvent)
+        case "User" where spec.id == "activeSessions":
+            ActiveSessionsPreview(values: values, onEvent: onEvent)
         case "User": UserPreview(id: spec.id, values: values, onEvent: onEvent)
         case "Flows": FlowPreview(id: spec.id, values: values, onEvent: onEvent)
         case "Organization": OrganizationUnitSwitcherPreview(values: values, onEvent: onEvent)
