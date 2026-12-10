@@ -1,3 +1,10 @@
+## 1.21.0
+
+### 🚀 Features
+* Add the ActiveSessions component by @UdeshAthukorala in https://github.com/thunder-id/ios-sdks/pull/73
+
+**Full Changelog**: https://github.com/thunder-id/ios-sdks/compare/1.20.0...1.21.0
+
 ## 1.20.0
 
 ### 🚀 Features
