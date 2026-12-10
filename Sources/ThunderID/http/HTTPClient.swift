@@ -312,6 +312,11 @@ final class HTTPClient {
             }
             return result
         }
+        if let empty = T.self as? EmptyBodyDecodable.Type,
+           data.allSatisfy({ $0 == 0x20 || $0 == 0x0A || $0 == 0x0D || $0 == 0x09 }),
+           let result = empty.emptyBody as? T {
+            return result
+        }
         do {
             return try JSONDecoder().decode(T.self, from: data)
         } catch {
@@ -341,6 +346,11 @@ typealias HTTPRequestObserver = (URLRequest, HTTPRequestOutcome) -> Void
 /// Marker type for a `204 No Content` (or otherwise empty-body) response. `decodeSuccess`
 /// special-cases it so callers never try to JSON-decode an empty body.
 struct EmptyResponse: Decodable {}
+
+/// A response type that reads a `204 No Content`, or any other empty body, as ``emptyBody``.
+protocol EmptyBodyDecodable: Decodable {
+    static var emptyBody: Self { get }
+}
 
 private extension HTTPClient {
     func debugLogRequest(_ request: URLRequest, body: [String: Any]?) {

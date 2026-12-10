@@ -28,6 +28,12 @@ public enum AgentQueryKeys {
     public static let meAgents = "me-agents"
 }
 
+/// Cache keys for the signed-in user's own sessions.
+public enum SessionQueryKeys {
+    /// The signed-in user's own sessions.
+    public static let meSessions = "me-sessions"
+}
+
 /// Cache keys for group resources. ``memberships`` covers the groups a user or an agent belongs to.
 public enum GroupQueryKeys {
     public static let group = "group"
