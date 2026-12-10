@@ -15,6 +15,8 @@ public enum UserQueryKeys {
     public static let user = "user"
     public static let users = "users"
     public static let userTypes = "user-types"
+    /// The signed-in user's own passkeys.
+    public static let myPasskeys = "my-passkeys"
 }
 
 /// Cache keys for agent resources.

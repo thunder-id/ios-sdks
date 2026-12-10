@@ -58,6 +58,9 @@ public enum ThunderIDErrorCode: String {
     case passkeyCancelled = "PASSKEY_CANCELLED"
     case passkeyNoCredential = "PASSKEY_NO_CREDENTIAL"
     case passkeyFailed = "PASSKEY_FAILED"
+    /// The device already holds a passkey for the account: one of the credentials the server listed to
+    /// exclude when adding a passkey.
+    case passkeyAlreadyRegistered = "PASSKEY_ALREADY_REGISTERED"
 
     // Management
     case forbidden = "FORBIDDEN"

@@ -10,6 +10,7 @@ enum SiLKStrings {
         .merging(resources) { current, _ in current }
         .merging(agents) { current, _ in current }
         .merging(sessions) { current, _ in current }
+        .merging(passkeys) { current, _ in current }
 
     private static let base: [String: String] = [
         "signIn.button": "ලොග් වෙන්න",

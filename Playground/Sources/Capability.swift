@@ -18,6 +18,7 @@ enum CapabilityID: String, CaseIterable {
     case organizationSwitch
     case personalAgents
     case activeSessions
+    case passkeys
     case pushedAuthorization
     case ciba
     case deviceAuthorization
@@ -165,6 +166,7 @@ enum CapabilityCatalog {
         organizationSection,
         CapabilitySection(name: "Personal agents", items: [personalAgentCapability]),
         CapabilitySection(name: "Sessions", items: [activeSessionsCapability]),
+        CapabilitySection(name: "Passkeys", items: [passkeysCapability]),
         grantSection,
         CapabilitySection(name: "UI", items: [
             Capability(
