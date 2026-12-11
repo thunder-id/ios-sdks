@@ -1,3 +1,10 @@
+## 1.22.0
+
+### 🚀 Features
+* Add the Passkeys component by @brionmario in https://github.com/thunder-id/ios-sdks/pull/75
+
+**Full Changelog**: https://github.com/thunder-id/ios-sdks/compare/1.21.0...1.22.0
+
 ## 1.21.0
 
 ### 🚀 Features
