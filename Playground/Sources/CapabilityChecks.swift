@@ -38,6 +38,7 @@ struct CheckContext {
         .merging(organizationRunners) { current, _ in current }
         .merging(personalAgentRunners) { current, _ in current }
         .merging(activeSessionRunners) { current, _ in current }
+        .merging(passkeyRunners) { current, _ in current }
 
     private static let authRunners: [CapabilityID: Runner] = [
         .browserSignIn: { try await $0.signInWithBrowser() },

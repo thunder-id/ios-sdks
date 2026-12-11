@@ -10,7 +10,7 @@ The app has four tabs:
 - **Checks**: capability checks that call the real SDK (system browser sign-in, app-native sign-in,
   passkey, sign-out, redirect callback, token refresh, Keychain storage, user info, attribute
   verification, translations, the user's organization units and switching between them, the user's
-  active sessions, pushed
+  active sessions and passkeys, pushed
   authorization requests, CIBA and device authorization), with run one or run all, a pass/fail reason
   per check, a summary ring and the server's health. Capabilities the iOS SDK has no API for (biometric unlock, theming) are shown as
   unavailable with the reason. Checks that need you (a browser sheet, a sign-in form, ending the
@@ -42,7 +42,7 @@ The app has four tabs:
   `RoleCreate`, `RolePermissions`, `RoleAssignments`, `AgentList`, `AgentDetails`, `AgentCreate`,
   `ApplicationList`, `ApplicationDetails`, `ApplicationCreate`) are under the
   `Admin ·` groups. The **Projects**, **Organization units**, **Sharing** and **Device grant** groups, and
-  `PersonalAgentList`, `PersonalAgentDetails` and `ActiveSessions` under **User**, each have Sample, Live and Custom rendering stories. Their Sample, Loading, Empty, Error and Submitting stories render the `Base*`
+  `PersonalAgentList`, `PersonalAgentDetails`, `ActiveSessions` and `Passkeys` under **User**, each have Sample, Live and Custom rendering stories (`Passkeys` also has Waiting for the device, Naming and Unsupported stories; adding a passkey from its Live story needs the app to be associated with the relying party's domain). Their Sample, Loading, Empty, Error and Submitting stories render the `Base*`
   view with sample records (members and assignments can be added and removed locally); Live
   renders the connected view against the management API with the signed-in user's token. Live
   create stories create real records. `UserDetails` also has Verification link sent and Email verified

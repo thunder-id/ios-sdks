@@ -63,7 +63,47 @@ public final class PasskeyAuthSession: NSObject {
             name: options.user.name ?? options.user.id,
             userID: userID
         )
+        Self.exclude(options.excludeCredentials ?? [], from: request)
         return try await perform(requests: [request])
+    }
+
+    /// Tells the user's passkey provider, such as a password manager, that a passkey was removed from the
+    /// account, so the provider can hide or delete its copy. This is the platform's
+    /// counterpart of the WebAuthn Signal API's `signalUnknownCredential`, available from iOS and macOS 26.2;
+    /// on earlier versions it does nothing. The provider's handling is best effort, so this never fails.
+    ///
+    /// - Parameters:
+    ///   - relyingPartyId: The relying party ID the passkey was created for.
+    ///   - credentialId: The base64url-encoded ID of the removed passkey.
+    public static func signalUnknownCredential(relyingPartyId: String, credentialId: String) async {
+        guard !relyingPartyId.isEmpty, let credentialID = Data(base64URLEncoded: credentialId) else { return }
+        #if compiler(>=6.2.3) && (os(iOS) || os(macOS) || os(visionOS))
+        if #available(iOS 26.2, macOS 26.2, visionOS 26.2, *) {
+            // The passkey is already gone from the account; the provider's copy is only a convenience.
+            try? await ASCredentialDataManager().reportUnknownPublicKeyCredential(
+                relyingPartyIdentifier: relyingPartyId,
+                credentialID: credentialID
+            )
+        }
+        #endif
+    }
+
+    /// Asks the device not to create a passkey when it already holds one of the account's existing passkeys,
+    /// where the platform supports it (iOS 17.4 and macOS 13.5 or later).
+    private static func exclude(
+        _ descriptors: [PasskeyCreationOptions.CredentialDescriptor],
+        from request: ASAuthorizationPlatformPublicKeyCredentialRegistrationRequest
+    ) {
+        #if os(iOS) || os(macOS)
+        guard !descriptors.isEmpty else { return }
+        if #available(iOS 17.4, macOS 13.5, *) {
+            request.excludedCredentials = descriptors.compactMap { descriptor in
+                Data(base64URLEncoded: descriptor.id).map {
+                    ASAuthorizationPlatformPublicKeyCredentialDescriptor(credentialID: $0)
+                }
+            }
+        }
+        #endif
     }
 
     private func perform(requests: [ASAuthorizationRequest]) async throws -> [String: String] {
@@ -188,11 +228,17 @@ private struct PasskeyCreationOptions: Decodable {
     let challenge: String
     let relyingParty: RelyingParty?
     let user: User
+    let excludeCredentials: [CredentialDescriptor]?
 
     enum CodingKeys: String, CodingKey {
         case challenge
         case relyingParty = "rp"
         case user
+        case excludeCredentials
+    }
+
+    struct CredentialDescriptor: Decodable {
+        let id: String
     }
 
     struct RelyingParty: Decodable {
@@ -211,6 +257,13 @@ private extension Error {
             return error
         }
         if let authError = self as? ASAuthorizationError {
+            if authError.matchesExcludedCredential {
+                return ThunderIDError(
+                    code: .passkeyAlreadyRegistered,
+                    message: "The device already holds a passkey for this account",
+                    underlyingError: self
+                )
+            }
             switch authError.code {
             case .canceled:
                 return ThunderIDError(
@@ -235,6 +288,18 @@ private extension Error {
             }
         }
         return ThunderIDError(code: .passkeyFailed, message: "Passkey ceremony failed", underlyingError: self)
+    }
+}
+
+private extension ASAuthorizationError {
+    /// Whether the device refused to create a passkey because it already holds one the request excluded.
+    var matchesExcludedCredential: Bool {
+        #if compiler(>=6.0) && (os(iOS) || os(macOS) || os(visionOS))
+        if #available(iOS 18.0, macOS 15.0, visionOS 2.0, *) {
+            return code == .matchedExcludedCredential
+        }
+        #endif
+        return false
     }
 }
 
