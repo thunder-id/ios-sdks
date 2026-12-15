@@ -26,11 +26,17 @@ struct VerifyAttributeEngine {
     /// The requests the component makes: through the SDK client, with `/users/me` read again into the
     /// shared state, so a standalone component shows a recorded verification without a host.
     @MainActor
-    static func live(_ thunderState: ThunderIDState, attribute: String, flowHandle: String) -> VerifyAttributeEngine {
+    static func live(_ thunderState: ThunderIDState, attribute: String, flowHandle: String?) -> VerifyAttributeEngine {
         let client = thunderState.client
         return VerifyAttributeEngine(
             loadSchema: { try await thunderState.getUserSchema() },
-            start: { try await client.verifyAttribute(attribute, handle: flowHandle) },
+            start: {
+                // The server's flows are read only when the app names none; a failed read stops the start.
+                let named = !(flowHandle ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                let selfFlows = named ? nil : try await thunderState.getSelfFlows()
+                let handle = AttributeVerification.resolveFlowHandle(flowHandle, selfFlows: selfFlows)
+                return try await client.verifyAttribute(attribute, handle: handle)
+            },
             submit: { try await client.verifyAttribute(payload: $0) },
             readProfile: {
                 let profile = try await client.getUserProfile()
@@ -348,7 +354,7 @@ public struct BaseVerifyAttribute<Content: View>: View {
     @EnvironmentObject private var i18n: ThunderIDI18n
     @Environment(\.verifiedProfileSink) private var profileSink
     public let attribute: String
-    public let flowHandle: String
+    public let flowHandle: String?
     public let onComplete: (() -> Void)?
     public let onDone: (() -> Void)?
     public let onCancel: (() -> Void)?
@@ -360,7 +366,7 @@ public struct BaseVerifyAttribute<Content: View>: View {
 
     public init(
         attribute: String,
-        flowHandle: String = AttributeVerification.defaultFlowHandle,
+        flowHandle: String? = nil,
         attributeDisplayName: String? = nil,
         onComplete: (() -> Void)? = nil,
         onDone: (() -> Void)? = nil,
@@ -385,7 +391,7 @@ public struct BaseVerifyAttribute<Content: View>: View {
     /// second read.
     init(
         attribute: String,
-        flowHandle: String,
+        flowHandle: String?,
         attributeDisplayName: String?,
         onComplete: (() -> Void)?,
         onDone: (() -> Void)?,

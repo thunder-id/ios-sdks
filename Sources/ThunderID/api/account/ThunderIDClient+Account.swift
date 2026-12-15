@@ -28,10 +28,13 @@ public extension ThunderIDClient {
     }
 
     func getUserSchema() async throws -> [String: AttributeSchema] {
+        try await getUserMeta().schema
+    }
+
+    /// Reads `GET /users/me/meta`: the user type schema and the self-service flows the server names.
+    func getUserMeta() async throws -> UsersMeMetaResponse {
         try requireInitialized()
-        // The endpoint wraps the attribute map in a single "schema" key.
-        let response: [String: [String: AttributeSchema]] = try await httpClient!.get(path: "/users/me/meta")
-        return response["schema"] ?? [:]
+        return try await httpClient!.get(path: "/users/me/meta")
     }
 
     func updateUserProfile(payload: [String: Any]) async throws -> UserProfile {

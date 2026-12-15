@@ -27,10 +27,12 @@ public final class ThunderIDState: ObservableObject {
     public private(set) var fetchUserProfileEnabled: Bool = true
 
     /// Cached `GET /users/me/meta` result, shared by every mounted view that needs the user type
-    /// schema (e.g. `UserProfile` and `ChangeCredential`), so a screen that mounts several of them
-    /// issues one request instead of one per view.
-    private var userSchema: [String: AttributeSchema]?
-    private var schemaTask: Task<[String: AttributeSchema], Error>?
+    /// schema or the self-service flows (e.g. `UserProfile` and `ChangeCredential`), so a screen that
+    /// mounts several of them issues one request instead of one per view.
+    private var userMeta: UsersMeMetaResponse?
+    private var metaTask: Task<UsersMeMetaResponse, Error>?
+    /// Advanced by `refresh()`, so a read started before it neither caches its answer nor clears a newer task.
+    private var metaGeneration = 0
     /// Where ``currentProject`` is kept, once the vendor is known. `nil` keeps it in memory only.
     private var currentProjectStorageKey: String?
 
@@ -73,8 +75,9 @@ public final class ThunderIDState: ObservableObject {
         do {
             let signedIn = try await client.isSignedIn()
             user = signedIn ? try await client.getUser() : nil
-            userSchema = nil
-            schemaTask = nil
+            userMeta = nil
+            metaTask = nil
+            metaGeneration += 1
             if signedIn && fetchUserProfileEnabled { launchUserProfileSync() }
             error = nil
         } catch {
@@ -85,14 +88,24 @@ public final class ThunderIDState: ObservableObject {
     /// Returns the cached user type schema, fetching it once on first access. Concurrent callers
     /// during that first fetch share the same in-flight request rather than issuing their own.
     public func getUserSchema() async throws -> [String: AttributeSchema] {
-        if let userSchema { return userSchema }
-        if let schemaTask { return try await schemaTask.value }
-        let task = Task { try await client.getUserSchema() }
-        schemaTask = task
-        defer { schemaTask = nil }
-        let schema = try await task.value
-        userSchema = schema
-        return schema
+        try await getUserMeta().schema
+    }
+
+    /// Returns the cached self-service flows the server names, from the same request as the schema.
+    public func getSelfFlows() async throws -> SelfFlows {
+        try await getUserMeta().flows
+    }
+
+    private func getUserMeta() async throws -> UsersMeMetaResponse {
+        if let userMeta { return userMeta }
+        if let metaTask { return try await metaTask.value }
+        let generation = metaGeneration
+        let task = Task { try await client.getUserMeta() }
+        metaTask = task
+        defer { if metaGeneration == generation { metaTask = nil } }
+        let meta = try await task.value
+        if metaGeneration == generation { userMeta = meta }
+        return meta
     }
 
     /// Merges `profile`'s attributes into `user`'s claims and syncs the client's cache to match.

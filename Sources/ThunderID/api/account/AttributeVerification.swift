@@ -5,8 +5,26 @@ import Foundation
 
 /// Wire names and eligibility rules for user attribute verification, by the user or by an administrator.
 public enum AttributeVerification {
-    /// Handle of the self attribute verification flow the server ships, used unless the app names another.
+    /// Handle of the self attribute verification flow the server ships. The components start it when neither
+    /// the app nor the server names another; ``ThunderIDClient/verifyAttribute(_:handle:)`` defaults to it.
     public static let defaultFlowHandle = "default-self-attribute-verification-flow"
+
+    /// The handle to start a self attribute verification with: `flowHandle` when the app names one, else the
+    /// flow `GET /users/me/meta` names, else ``defaultFlowHandle``.
+    ///
+    /// - Parameters:
+    ///   - flowHandle: The handle the app names, if any. A blank one counts as none.
+    ///   - selfFlows: The flows from `GET /users/me/meta`, or `nil` when they were not read.
+    public static func resolveFlowHandle(_ flowHandle: String?, selfFlows: SelfFlows?) -> String {
+        if let flowHandle, !flowHandle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return flowHandle
+        }
+        if let configured = selfFlows?.attributeVerification?.handle,
+           !configured.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return configured
+        }
+        return defaultFlowHandle
+    }
     /// Handle of the administrator-initiated verification flow the server ships. The SDK no longer
     /// defaults to it: ``UsersAPI/sendAttributeVerification(id:attribute:handle:fetcher:)`` reads the
     /// handle the server configures unless the app names one.
