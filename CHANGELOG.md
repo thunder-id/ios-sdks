@@ -1,3 +1,10 @@
+## 1.23.0
+
+### 🚀 Features
+* Start the self attribute verification flow the server names by @PasinduYeshan in https://github.com/thunder-id/ios-sdks/pull/77
+
+**Full Changelog**: https://github.com/thunder-id/ios-sdks/compare/1.22.0...1.23.0
+
 ## 1.22.0
 
 ### 🚀 Features
