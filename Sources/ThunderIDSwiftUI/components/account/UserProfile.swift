@@ -13,17 +13,18 @@ func isPictureField(_ name: String) -> Bool {
 
 /// Editable, schema-driven user profile. Each stored email or mobile value shows whether it is verified,
 /// when the server reports it, and an unverified one offers Verify in its edit sheet, which runs the
-/// `verificationFlowHandle` flow. Saving a changed email opens its verification.
+/// `verificationFlowHandle` flow, by default the one `GET /users/me/meta` names, or the shipped flow when it
+/// names none. A changed email is verified when the user selects Verify after saving it.
 public struct UserProfile: View {
     @EnvironmentObject private var i18n: ThunderIDI18n
     public let attributeMapping: [String: [String]]
-    public let verificationFlowHandle: String
+    public let verificationFlowHandle: String?
     public let onSaved: (() -> Void)?
     public let onError: (() -> Void)?
 
     public init(
         attributeMapping: [String: [String]] = [:],
-        verificationFlowHandle: String = AttributeVerification.defaultFlowHandle,
+        verificationFlowHandle: String? = nil,
         onSaved: (() -> Void)? = nil,
         onError: (() -> Void)? = nil
     ) {
@@ -58,7 +59,7 @@ private enum ProfileSheet: Identifiable {
 private struct UserProfileContent: View {
     @ObservedObject var state: UserProfileState
     let i18n: ThunderIDI18n
-    let verificationFlowHandle: String
+    let verificationFlowHandle: String?
     @Environment(\.colorScheme) private var colorScheme
 
     /// Only one field can be mid-edit at a time (`UserProfileState.editingFields` is exclusive in
@@ -255,7 +256,7 @@ private struct ProfileFieldRow: View {
 private struct ProfileVerificationSheet: View {
     let field: ProfileField
     @ObservedObject var state: UserProfileState
-    let flowHandle: String
+    let flowHandle: String?
 
     var body: some View {
         // Shows the profile the verification read again, so the status updates without a second read.

@@ -173,25 +173,31 @@ enum ExplorerCatalog {
             id: "verifyAttribute",
             name: "VerifyAttribute",
             group: "User",
-            defaults: ["attribute": "email", "flowHandle": defaultVerificationHandle],
+            defaults: ["attribute": "email", "flowHandle": ""],
             controls: [
                 StoryControl(name: "attribute", kind: .text),
                 StoryControl(name: "flowHandle", kind: .text)
             ],
             stories: [
-                Story(id: "email", name: "Email", preset: ["attribute": "email"]),
-                Story(id: "mobile", name: "Mobile number", preset: ["attribute": "mobile_number"])
+                Story(id: "email", name: "Email", preset: ["attribute": "email", "flowHandle": ""]),
+                Story(id: "mobile", name: "Mobile number", preset: ["attribute": "mobile_number", "flowHandle": ""]),
+                Story(
+                    id: "namedFlow",
+                    name: "Flow named by the app",
+                    preset: ["attribute": "email", "flowHandle": defaultVerificationHandle]
+                )
             ],
             isTall: true
         ) { values in
+            // With no handle, the component starts the flow the server names in GET /users/me/meta.
             "VerifyAttribute(\n    attribute: \(quote(values.text("attribute"))),\n"
-                + "    flowHandle: \(quote(values.text("flowHandle"))),\n"
+                + (values.text("flowHandle").isEmpty ? "" : "    flowHandle: \(quote(values.text("flowHandle"))),\n")
                 + "    onComplete: { /* verified */ },\n    onCancel: { /* close */ }\n)"
                 + "\n.id(\(quote(values.text("attribute"))))"
         }
     ]
 
-    /// The server's shipped self attribute verification flow.
+    /// The server's shipped self attribute verification flow, for the story that names a flow.
     private static let defaultVerificationHandle = "default-self-attribute-verification-flow"
 
     // MARK: - Presentation and branding

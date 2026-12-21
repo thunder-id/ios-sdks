@@ -16,7 +16,8 @@ public extension ThunderIDClient {
     ///
     /// - Parameters:
     ///   - attribute: The attribute to verify, such as `email` or `mobile_number`.
-    ///   - handle: Handle of the `SELF` flow to run.
+    ///   - handle: Handle of the `SELF` flow to run. Defaults to the shipped flow; to start the one the server
+    ///     names, pass `AttributeVerification.resolveFlowHandle(nil, selfFlows: try await getUserMeta().flows)`.
     /// - Throws: `invalidInput` before any request when `attribute` or `handle` is empty;
     ///   `verificationFailed` when the server refuses it (an `ERROR` step or an HTTP 4xx), without the
     ///   response body.

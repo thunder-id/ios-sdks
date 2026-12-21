@@ -104,4 +104,54 @@ final class ThunderIDStateTests: XCTestCase {
         _ = try await state.getUserSchema()
         XCTAssertEqual(MockURLProtocol.requestCount(forPath: metaPath), 2)
     }
+
+    func testSchemaAndSelfFlowsShareOneRequest() async throws {
+        let state = try await makeState()
+        MockURLProtocol.handler = { request in
+            let body = #"{"schema":{"email":{"type":"email"}},"flows":{"attributeVerification":{"handle":"h"}}}"#
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (response, Data(body.utf8))
+        }
+
+        async let schema = state.getUserSchema()
+        async let flows = state.getSelfFlows()
+        let (loadedSchema, loadedFlows) = try await (schema, flows)
+
+        XCTAssertEqual(loadedSchema["email"]?.type, "email")
+        XCTAssertEqual(loadedFlows.attributeVerification?.handle, "h")
+        XCTAssertEqual(MockURLProtocol.requestCount(forPath: "/users/me/meta"), 1)
+    }
+
+    func testRefreshDiscardsAMetaReadStartedBeforeIt() async throws {
+        let state = try await makeState()
+        let metaPath = "/users/me/meta"
+        MockURLProtocol.handler = { request in
+            let handle = MockURLProtocol.requestCount(forPath: metaPath) == 1 ? "before" : "after"
+            let body = request.url?.path == metaPath
+                ? #"{"schema":{},"flows":{"attributeVerification":{"handle":"\#(handle)"}}}"#
+                : "{}"
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (response, Data(body.utf8))
+        }
+        // See testRefreshClearsCachedSchema: lets refresh() run.
+        await state.initialize(config: ThunderIDConfig(baseUrl: "https://localhost:8090", clientId: "test-client"))
+
+        MockURLProtocol.heldPath = metaPath
+        let pending = Task { try await state.getSelfFlows() }
+        // Wait until the reply is held, not just counted, so it can only finish after refresh().
+        for _ in 0..<200 where MockURLProtocol.heldCount == 0 {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertEqual(MockURLProtocol.heldCount, 1)
+        MockURLProtocol.heldPath = nil
+
+        await state.refresh()
+        MockURLProtocol.releaseHeld()
+        let pendingFlows = try await pending.value
+        let flows = try await state.getSelfFlows()
+
+        XCTAssertEqual(pendingFlows.attributeVerification?.handle, "before")
+        XCTAssertEqual(flows.attributeVerification?.handle, "after")
+        XCTAssertEqual(MockURLProtocol.requestCount(forPath: metaPath), 2)
+    }
 }

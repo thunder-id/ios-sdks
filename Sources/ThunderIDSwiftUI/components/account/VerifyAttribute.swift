@@ -5,7 +5,8 @@ import SwiftUI
 import ThunderID
 
 /// Verifies one of the signed-in user's attributes, such as their email address, by running a self
-/// attribute verification flow named by `flowHandle`. The flow sends a code or a link to the attribute's
+/// attribute verification flow: the one `flowHandle` names, else the one `GET /users/me/meta` names, else
+/// ``AttributeVerification/defaultFlowHandle``. The flow sends a code or a link to the attribute's
 /// stored value, and the component renders the steps the server describes. For a link it shows where the
 /// link went and a Done action that reads the profile again.
 ///
@@ -14,7 +15,7 @@ import ThunderID
 public struct VerifyAttribute<Content: View>: View {
     @EnvironmentObject private var i18n: ThunderIDI18n
     public let attribute: String
-    public let flowHandle: String
+    public let flowHandle: String?
     public let attributeDisplayName: String?
     public let onComplete: (() -> Void)?
     public let onDone: (() -> Void)?
@@ -26,7 +27,7 @@ public struct VerifyAttribute<Content: View>: View {
 
     init(
         attribute: String,
-        flowHandle: String,
+        flowHandle: String?,
         attributeDisplayName: String?,
         onComplete: (() -> Void)?,
         onDone: (() -> Void)?,
@@ -51,7 +52,7 @@ public struct VerifyAttribute<Content: View>: View {
     /// - Parameter content: Renders custom UI in place of the default view. See ``BaseVerifyAttribute``.
     public init(
         attribute: String,
-        flowHandle: String = AttributeVerification.defaultFlowHandle,
+        flowHandle: String? = nil,
         attributeDisplayName: String? = nil,
         onComplete: (() -> Void)? = nil,
         onDone: (() -> Void)? = nil,
@@ -95,7 +96,8 @@ public struct VerifyAttribute<Content: View>: View {
 public extension VerifyAttribute where Content == EmptyView {
     /// - Parameters:
     ///   - attribute: The attribute to verify: a top-level `email` or `mobile` property of the user schema.
-    ///   - flowHandle: Handle of the `SELF` flow to run.
+    ///   - flowHandle: Handle of the `SELF` flow to run; by default the one the server names in
+    ///     `GET /users/me/meta`, or the shipped flow when it names none.
     ///   - attributeDisplayName: Label of the attribute; the schema's display name by default.
     ///   - onComplete: Called once the server has recorded the verification and the profile was read again.
     ///   - onDone: Called when the user selects Done after a link was sent and the profile was read again.
@@ -103,7 +105,7 @@ public extension VerifyAttribute where Content == EmptyView {
     ///   - onError: Called when the server refuses the verification (`verificationFailed`) or a request fails.
     init(
         attribute: String,
-        flowHandle: String = AttributeVerification.defaultFlowHandle,
+        flowHandle: String? = nil,
         attributeDisplayName: String? = nil,
         onComplete: (() -> Void)? = nil,
         onDone: (() -> Void)? = nil,
@@ -128,7 +130,7 @@ extension VerifyAttribute where Content == EmptyView {
     /// Also hands the profile read again to `onProfileRead`, for the styled `UserProfile`.
     init(
         attribute: String,
-        flowHandle: String,
+        flowHandle: String?,
         attributeDisplayName: String?,
         onComplete: (() -> Void)?,
         onDone: (() -> Void)?,
