@@ -152,8 +152,9 @@ final class ManagementResourcesTests: XCTestCase {
         _ = try await api.create(type: .emailSmtp, request)
         _ = try await api.update(type: .smsGateway, id: "c-2", request)
         try await api.delete(type: .authzenPdp, id: "c-3")
-        server.resource = #"{"count":0,"usages":[]}"#
-        _ = try await api.usages(type: .oidc, id: "c-1")
+        server.resource = #"{"count":1,"summary":{"presentationDefinition":1},"usages":"#
+            + #"[{"resourceType":"presentationDefinition","id":"p-1","displayName":"PID","behaviorOnDelete":"restrict"}]}"#
+        let usages = try await api.usages(type: .vcIssuer, id: "vci-1")
         server.resource = #"{"vendors":[{"vendor":"http","authentication":{"methods":[{"type":"basic"}]}}]}"#
         let meta = try await api.meta(vendor: .http)
 
@@ -162,6 +163,7 @@ final class ManagementResourcesTests: XCTestCase {
         XCTAssertEqual(connection.settings["clientId"]?.value as? String, "cid")
         XCTAssertNil(connection.settings["name"])
         XCTAssertEqual(meta.vendors?.first?.authentication?.methods?.first?.type, "basic")
+        XCTAssertEqual(usages.usages?.first?.resourceType, "presentationDefinition")
         XCTAssertEqual(server.calls, [
             "GET \(base)/connections?category=identity-provider&limit=10",
             "GET \(base)/connections/google",
@@ -169,7 +171,7 @@ final class ManagementResourcesTests: XCTestCase {
             "POST \(base)/connections/email-smtp",
             "PUT \(base)/connections/sms-gateway/c-2",
             "DELETE \(base)/connections/authzen-pdp/c-3",
-            "GET \(base)/connections/oidc/c-1/usages",
+            "GET \(base)/connections/vc-issuer/vci-1/usages",
             "GET \(base)/connections/meta?vendor=http"
         ])
         XCTAssertEqual(json(server.requests[3]), ["name": "Google", "clientId": "cid", "redirectUri": "https://app/cb"])

@@ -14,6 +14,8 @@ public enum ConnectionType: String, Codable, CaseIterable {
     case oidc
     case smsGateway = "sms-gateway"
     case twilio
+    /// A verifiable credential issuer that presentation definitions trust.
+    case vcIssuer = "vc-issuer"
     case vonage
 }
 
@@ -24,7 +26,8 @@ public struct ConnectionInstance: Codable {
     public let description: String?
     /// The vendor, such as `google`. A `String` so a vendor added on the server still reads.
     public let type: String
-    /// The categories the connection serves, such as `identity-provider` or `email-provider`.
+    /// The categories the connection serves, such as `identity-provider`, `credential-issuer` or
+    /// `email-provider`.
     public let categories: [String]
 }
 

@@ -6,7 +6,8 @@ import Foundation
 /// A resource that references another one, such as an application that uses a theme, and what
 /// happens to it when the referenced resource is deleted.
 public struct ResourceUsage: Codable, Equatable {
-    /// The kind of resource, such as `application`, `agent` or `flow`.
+    /// The kind of resource, such as `application`, `agent`, `flow` or
+    /// `presentationDefinition`.
     public let resourceType: String
     public let id: String
     public let displayName: String
